@@ -229,40 +229,101 @@ function toggleFavorite(name) {
   saveAll(); renderFavorites();renderFavoritePreview();renderRegionGrid();toast(favorites.includes(name)?'Регион добавлен в избранное':'Регион удалён из избранного');
 }
 function renderMap() {
-  const mapHost=document.getElementById('map');
+  const mapHost = document.getElementById('map');
   mapHost.replaceChildren();
-  const NS='http://www.w3.org/2000/svg';
-  const svg=document.createElementNS(NS,'svg');
-  svg.setAttribute('class','schematic-map');
-  svg.setAttribute('viewBox','0 0 920 410');
-  svg.setAttribute('role','img');
-  svg.setAttribute('aria-label','Схематическая карта регионов России. Метки указывают регионы, а не места угроз.');
-  const defs=document.createElementNS(NS,'defs');
-  const grad=document.createElementNS(NS,'linearGradient');grad.setAttribute('id','landFill');grad.setAttribute('x1','0');grad.setAttribute('y1','0');grad.setAttribute('x2','1');grad.setAttribute('y2','1');
-  [['0%','#223d58'],['100%','#14283e']].forEach(([offset,color])=>{const stop=document.createElementNS(NS,'stop');stop.setAttribute('offset',offset);stop.setAttribute('stop-color',color);grad.append(stop);});
-  defs.append(grad);svg.append(defs);
-  for(let x=70;x<920;x+=85){const line=document.createElementNS(NS,'line');line.setAttribute('x1',x);line.setAttribute('x2',x);line.setAttribute('y1','18');line.setAttribute('y2','390');line.setAttribute('class','map-grid');svg.append(line);}
-  for(let y=55;y<410;y+=65){const line=document.createElementNS(NS,'line');line.setAttribute('x1','20');line.setAttribute('x2','900');line.setAttribute('y1',y);line.setAttribute('y2',y);line.setAttribute('class','map-grid');svg.append(line);}
-  const project=(lng,lat)=>[30+(lng-20)/160*860,25+(78-lat)/38*350];
-  const outline=[[27,59],[29,68],[37,70],[42,75],[53,77],[62,73],[73,75],[83,73],[95,77],[110,74],[125,73],[140,72],[150,70],[160,66],[169,68],[179,66],[176,62],[168,60],[163,55],[158,51],[149,50],[143,53],[137,52],[132,49],[126,50],[119,48],[113,51],[105,51],[101,54],[94,54],[88,52],[80,50],[72,53],[65,54],[58,55],[53,54],[48,52],[43,54],[39,55],[36,58],[33,57],[30,59]];
-  const pathData=outline.map((p,i)=>{const [x,y]=project(p[0],p[1]);return `${i?'L':'M'}${x.toFixed(1)},${y.toFixed(1)}`;}).join(' ')+' Z';
-  const shadow=document.createElementNS(NS,'path');shadow.setAttribute('d',pathData);shadow.setAttribute('class','land-shadow');svg.append(shadow);
-  const land=document.createElementNS(NS,'path');land.setAttribute('d',pathData);land.setAttribute('class','land');land.setAttribute('fill','url(#landFill)');svg.append(land);
-  // Калининградская область показана отдельным условным фрагментом.
-  const kal=project(20.5,54.7);const kalDot=document.createElementNS(NS,'circle');kalDot.setAttribute('cx',kal[0]);kalDot.setAttribute('cy',kal[1]);kalDot.setAttribute('r','7');kalDot.setAttribute('fill','#294963');kalDot.setAttribute('stroke','#6f91b2');kalDot.setAttribute('stroke-width','2');svg.append(kalDot);
-  REGIONS.forEach((region,index)=>{
-    const state=regionState(region.name);const [x,y]=project(region.lng,region.lat);
-    const color=state.state==='alert'?'#f16f76':state.state==='unconfirmed'?'#eab45f':state.state==='clear'?'#69c99c':'#71859a';
-    const group=document.createElementNS(NS,'g');
-    const title=document.createElementNS(NS,'title');title.textContent=`${region.name}: ${state.text}. Условная метка региона, не координата угрозы.`;group.append(title);
-    const halo=document.createElementNS(NS,'circle');halo.setAttribute('cx',x);halo.setAttribute('cy',y);halo.setAttribute('r',state.state==='alert'||state.state==='unconfirmed'?'10':'6');halo.setAttribute('fill',color);halo.setAttribute('opacity','.16');group.append(halo);
-    const dot=document.createElementNS(NS,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r',state.state==='alert'||state.state==='unconfirmed'?'5':'3.2');dot.setAttribute('fill',color);dot.setAttribute('class','map-marker');dot.setAttribute('tabindex','0');dot.setAttribute('role','button');dot.setAttribute('aria-label',`${region.name}: ${state.text}`);
-    const showInfo=()=>{const info=mapHost.querySelector('.map-info');info.replaceChildren(createEl('strong','',region.name),createEl('span','',state.text),createEl('small','',state.event?`${state.event.source} · ${fmtDate(state.event.publishedAt)}`:'В локальных данных событий нет'),createEl('small','','Условная метка региона. Не место угрозы.'));};
-    dot.addEventListener('click',showInfo);dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showInfo();}});group.append(dot);svg.append(group);
+
+  const base = document.createElement('img');
+  base.className = 'map-base';
+  base.src = 'assets/russia-regions.svg';
+  base.alt = '';
+  base.setAttribute('aria-hidden', 'true');
+  base.addEventListener('error', () => { base.style.display = 'none'; });
+  mapHost.append(base);
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'schematic-map');
+  svg.setAttribute('viewBox', '0 0 920 410');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Региональные центры. Маркеры не указывают места угроз.');
+
+  for (let x = 70; x < 920; x += 100) {
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', x); line.setAttribute('x2', x);
+    line.setAttribute('y1', '14'); line.setAttribute('y2', '396');
+    line.setAttribute('class', 'map-grid'); svg.append(line);
+  }
+  for (let y = 52; y < 410; y += 65) {
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', '18'); line.setAttribute('x2', '902');
+    line.setAttribute('y1', y); line.setAttribute('y2', y);
+    line.setAttribute('class', 'map-grid'); svg.append(line);
+  }
+
+  const project = (lng, lat) => [
+    28 + (lng - 18) / 175 * 864,
+    20 + (82 - lat) / 41 * 362
+  ];
+
+  const info = createEl('div', 'map-info');
+  info.append(
+    createEl('strong', '', 'Выберите регион'),
+    createEl('span', '', 'Маркеры показывают административные центры.'),
+    createEl('small', '', 'Они не обозначают место обнаружения или движения объекта.')
+  );
+
+  REGIONS.forEach(region => {
+    const state = regionState(region.name);
+    const [x, y] = project(region.lng, region.lat);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < -5 || x > 925 || y < -5 || y > 415) return;
+
+    const color = state.state === 'alert' ? '#ff7580'
+      : state.state === 'unconfirmed' ? '#f0bd69'
+      : state.state === 'clear' ? '#65d2a4'
+      : state.state === 'stale' ? '#9aabba' : '#8298af';
+
+    const group = document.createElementNS(NS, 'g');
+    const title = document.createElementNS(NS, 'title');
+    title.textContent = region.name + ': ' + state.text + '. Условная метка административного центра, не координата угрозы.';
+    group.append(title);
+
+    const halo = document.createElementNS(NS, 'circle');
+    halo.setAttribute('cx', x); halo.setAttribute('cy', y);
+    halo.setAttribute('r', state.state === 'alert' || state.state === 'unconfirmed' ? '13' : '9');
+    halo.setAttribute('fill', color); halo.setAttribute('opacity', '.18');
+    group.append(halo);
+
+    const dot = document.createElementNS(NS, 'circle');
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+    dot.setAttribute('r', state.state === 'alert' || state.state === 'unconfirmed' ? '5.6' : '4.4');
+    dot.setAttribute('fill', color);
+    dot.setAttribute('class', 'map-marker');
+    dot.setAttribute('tabindex', '0');
+    dot.setAttribute('role', 'button');
+    dot.setAttribute('aria-label', region.name + ': ' + state.text);
+
+    const showInfo = () => {
+      info.replaceChildren(
+        createEl('strong', '', region.name),
+        createEl('span', '', state.text),
+        createEl('small', '', state.event
+          ? state.event.source + ' · ' + fmtDate(state.event.publishedAt)
+          : 'Сообщений по этому региону нет в локальных данных.'),
+        createEl('small', '', 'Точка — административный ориентир, не место угрозы.')
+      );
+    };
+    dot.addEventListener('click', showInfo);
+    dot.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showInfo(); }
+    });
+    group.append(dot);
+    svg.append(group);
   });
+
   mapHost.append(svg);
-  const overlay=createEl('div','map-overlay-label','СХЕМАТИЧЕСКАЯ КАРТА · РЕГИОНАЛЬНЫЕ СТАТУСЫ');mapHost.append(overlay);
-  const info=createEl('div','map-info');info.append(createEl('strong','','Выберите регион'),createEl('span','','Метки показывают субъект целиком.'),createEl('small','','Не являются координатами угрозы.'));mapHost.append(info);
+  mapHost.append(createEl('div', 'map-overlay-label', 'РЕГИОНАЛЬНЫЕ ЦЕНТРЫ · ОБОБЩЁННЫЕ ГРАНИЦЫ'));
+  mapHost.append(info);
 }
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function renderAll() { renderMetrics();renderRecentFeed();renderAllEvents();renderRegionGrid();renderFavorites();renderFavoritePreview();renderHistory();renderMap(); }

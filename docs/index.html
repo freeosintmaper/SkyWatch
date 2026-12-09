@@ -19,15 +19,15 @@
       <div class="sidebar-rule"></div>
       <div class="side-label">РАБОЧАЯ ОБЛАСТЬ</div>
       <nav class="nav-list" aria-label="Основная навигация">
-        <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Обзор <span class="nav-count" id="activeCount">0</span></button>
-        <button class="nav-item" data-view="events"><span class="nav-icon">≋</span> Лента событий</button>
-        <button class="nav-item" data-view="regions"><span class="nav-icon">◎</span> Регионы</button>
-        <button class="nav-item" data-view="history"><span class="nav-icon">◷</span> История</button>
+        <button class="nav-item active" data-view="overview"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.6"/><rect x="13" y="3" width="8" height="8" rx="1.6"/><rect x="3" y="13" width="8" height="8" rx="1.6"/><rect x="13" y="13" width="8" height="8" rx="1.6"/></svg></span> Обзор <span class="nav-count" id="activeCount">0</span></button>
+        <button class="nav-item" data-view="events"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h11"/></svg></span> Лента событий</button>
+        <button class="nav-item" data-view="regions"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/></svg></span> Регионы</button>
+        <button class="nav-item" data-view="history"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.3 2"/></svg></span> История</button>
       </nav>
       <div class="side-label side-label-spaced">ПЕРСОНАЛЬНО</div>
       <nav class="nav-list">
-        <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span> Избранное</button>
-        <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span> Настройки</button>
+        <button class="nav-item" data-view="favorites"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg></span> Избранное</button>
+        <button class="nav-item" data-view="settings"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.2 13.8a7.7 7.7 0 0 0 0-3.6l1.5-1.1-1.8-3.1-1.8.7a7.7 7.7 0 0 0-3.1-1.8L13.7 3h-3.5l-.4 1.9a7.7 7.7 0 0 0-3.1 1.8l-1.8-.7-1.8 3.1 1.5 1.1a7.7 7.7 0 0 0 0 3.6l-1.5 1.1 1.8 3.1 1.8-.7a7.7 7.7 0 0 0 3.1 1.8l.4 1.9h3.5l.4-1.9a7.7 7.7 0 0 0 3.1-1.8l1.8.7 1.8-3.1-1.5-1.1Z"/></svg></span> Настройки</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="source-health"><span class="health-dot" id="sidebarStatusDot"></span><div><strong id="sidebarSourceTitle">Источники не подключены</strong><small id="sidebarSourceDesc">Данные в реальном времени недоступны</small></div></div>
@@ -42,20 +42,20 @@
           <div class="breadcrumb">ПЛАТФОРМА <span>/</span> <b id="breadcrumbCurrent">ОБЗОР</b></div>
         </div>
         <div class="topbar-right">
-          <div class="system-status" id="topSourceStatus"><span class="status-pulse" id="topStatusDot"></span><b id="topStatusText">LIVE-ДАННЫЕ НЕ ПОДКЛЮЧЕНЫ</b></div>
+          <div class="system-status" id="topSourceStatus"><span class="status-pulse" id="topStatusDot"></span><b id="topStatusText">ИСТОЧНИКИ НЕ ПОДКЛЮЧЕНЫ</b></div>
           <button class="icon-btn" id="notifyBtn" title="Включить уведомления" aria-label="Включить уведомления">♧</button>
         </div>
       </header>
 
       <section class="content-view active-view" id="view-overview">
         <div class="page-heading">
-          <div><div class="eyebrow">ГРАЖДАНСКАЯ СИСТЕМА ОПОВЕЩЕНИЯ</div><h1>Обзор воздушной обстановки</h1><p>Региональные предупреждения из публичных источников. Без координат и траекторий объектов.</p></div>
+          <div><div class="eyebrow">ГРАЖДАНСКАЯ СИСТЕМА ОПОВЕЩЕНИЯ</div><h1>Региональная сводка</h1><p>Статусы регионов и публичные сообщения. Без точных координат угроз и маршрутов объектов.</p></div>
           <div class="heading-meta"><div class="date-chip" id="currentDate">--</div><button class="outline-btn" id="refreshBtn">↻ Обновить данные</button></div>
         </div>
 
         <div class="safety-banner">
           <div class="banner-icon">i</div>
-          <div><strong>Сейчас нет подключённых источников данных</strong><p>На карте не отображаются реальные тревоги. Не используйте этот прототип как источник экстренных предупреждений. Проверяйте сообщения МЧС и региональных властей.</p></div>
+          <div><strong>Источники предупреждений пока не подключены</strong><p>На карте не отображаются реальные тревоги. Не используйте этот прототип как источник экстренных предупреждений. Проверяйте сообщения МЧС и региональных властей.</p></div>
           <button class="banner-action" id="connectBtn">Подключить данные <span>→</span></button>
         </div>
 
@@ -71,7 +71,7 @@
             <div class="panel-heading"><div><div class="panel-kicker">ГЕОГРАФИЯ</div><h2>Карта региональных статусов</h2></div><button class="text-btn" data-goto="regions">Все регионы →</button></div>
             <div class="map-legend"><span><i class="legend-dot safe"></i> Отбой / отменено</span><span><i class="legend-dot warning"></i> Предупреждение</span><span><i class="legend-dot unknown"></i> Нет сведений</span><span><i class="legend-dot stale"></i> Устаревшие данные</span></div>
             <div id="map" class="map-canvas" aria-label="Карта региональных статусов"></div>
-            <div class="map-disclaimer">Метки обозначают регион целиком и не указывают место нахождения или движения объекта.</div>
+            <div class="map-disclaimer">Метки показывают административные центры, а не места угроз. Границы обобщены и используются только для регионального контекста. Геометрия: <a href="https://github.com/BenPortner/geojson-atlas" target="_blank" rel="noopener noreferrer">Natural Earth / GeoJSON Atlas</a> · CC0.</div>
           </section>
           <section class="panel feed-panel">
             <div class="panel-heading"><div><div class="panel-kicker">ПОСЛЕДНИЕ ОБНОВЛЕНИЯ</div><h2>Лента событий</h2></div><button class="text-btn" data-goto="events">Вся лента →</button></div>
