@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="SkyWatch — гражданская платформа региональных предупреждений и оповещений о воздушной опасности.">
+  <title>SkyWatch — воздушная безопасность</title>
+  <link rel="icon" href="assets/icon-192.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><span></span><i></i></div>
+        <div><div class="brand-name">SKYWATCH</div><div class="brand-sub">CIVIL ALERT NETWORK</div></div>
+      </div>
+      <div class="sidebar-rule"></div>
+      <div class="side-label">РАБОЧАЯ ОБЛАСТЬ</div>
+      <nav class="nav-list" aria-label="Основная навигация">
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Обзор <span class="nav-count" id="activeCount">0</span></button>
+        <button class="nav-item" data-view="events"><span class="nav-icon">≋</span> Лента событий</button>
+        <button class="nav-item" data-view="regions"><span class="nav-icon">◎</span> Регионы</button>
+        <button class="nav-item" data-view="history"><span class="nav-icon">◷</span> История</button>
+      </nav>
+      <div class="side-label side-label-spaced">ПЕРСОНАЛЬНО</div>
+      <nav class="nav-list">
+        <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span> Избранное</button>
+        <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span> Настройки</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="source-health"><span class="health-dot" id="sidebarStatusDot"></span><div><strong id="sidebarSourceTitle">Источники не подключены</strong><small id="sidebarSourceDesc">Данные в реальном времени недоступны</small></div></div>
+        <div class="profile-row"><div class="profile-avatar">SW</div><div><strong>Локальный профиль</strong><small>Данные хранятся на устройстве</small></div><button class="more-btn" aria-label="Информация">···</button></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu" id="mobileMenu" aria-label="Открыть меню">☰</button>
+          <div class="breadcrumb">ПЛАТФОРМА <span>/</span> <b id="breadcrumbCurrent">ОБЗОР</b></div>
+        </div>
+        <div class="topbar-right">
+          <div class="system-status" id="topSourceStatus"><span class="status-pulse" id="topStatusDot"></span><b id="topStatusText">LIVE-ДАННЫЕ НЕ ПОДКЛЮЧЕНЫ</b></div>
+          <button class="icon-btn" id="notifyBtn" title="Включить уведомления" aria-label="Включить уведомления">♧</button>
+        </div>
+      </header>
+
+      <section class="content-view active-view" id="view-overview">
+        <div class="page-heading">
+          <div><div class="eyebrow">ГРАЖДАНСКАЯ СИСТЕМА ОПОВЕЩЕНИЯ</div><h1>Обзор воздушной обстановки</h1><p>Региональные предупреждения из публичных источников. Без координат и траекторий объектов.</p></div>
+          <div class="heading-meta"><div class="date-chip" id="currentDate">--</div><button class="outline-btn" id="refreshBtn">↻ Обновить данные</button></div>
+        </div>
+
+        <div class="safety-banner">
+          <div class="banner-icon">i</div>
+          <div><strong>Сейчас нет подключённых источников данных</strong><p>На карте не отображаются реальные тревоги. Не используйте этот прототип как источник экстренных предупреждений. Проверяйте сообщения МЧС и региональных властей.</p></div>
+          <button class="banner-action" id="connectBtn">Подключить данные <span>→</span></button>
+        </div>
+
+        <div class="metric-grid">
+          <article class="metric-card"><div class="metric-top"><span>АКТИВНЫЕ С ЗАЯВЛЕННОЙ ОФИЦИАЛЬНОСТЬЮ</span><span class="metric-symbol red">!</span></div><div class="metric-value" id="metricActive">0</div><div class="metric-foot">Метка передана JSON-лентой, без независимой проверки</div></article>
+          <article class="metric-card"><div class="metric-top"><span>РЕГИОНЫ С СООБЩЕНИЯМИ</span><span class="metric-symbol blue">◎</span></div><div class="metric-value" id="metricRegions">0</div><div class="metric-foot">В текущем наборе данных</div></article>
+          <article class="metric-card"><div class="metric-top"><span>СООБЩЕНИЯ ЗА 24 ЧАСА</span><span class="metric-symbol violet">≋</span></div><div class="metric-value" id="metric24h">0</div><div class="metric-foot">В локальной истории</div></article>
+          <article class="metric-card"><div class="metric-top"><span>СОСТОЯНИЕ ИСТОЧНИКОВ</span><span class="metric-symbol amber">⌁</span></div><div class="metric-value metric-word" id="metricSources">Нет связи</div><div class="metric-foot">Последняя проверка: <span id="lastCheck">ещё не выполнялась</span></div></article>
+        </div>
+
+        <div class="dashboard-grid">
+          <section class="panel map-panel">
+            <div class="panel-heading"><div><div class="panel-kicker">ГЕОГРАФИЯ</div><h2>Карта региональных статусов</h2></div><button class="text-btn" data-goto="regions">Все регионы →</button></div>
+            <div class="map-legend"><span><i class="legend-dot safe"></i> Отбой / отменено</span><span><i class="legend-dot warning"></i> Предупреждение</span><span><i class="legend-dot unknown"></i> Нет сведений</span><span><i class="legend-dot stale"></i> Устаревшие данные</span></div>
+            <div id="map" class="map-canvas" aria-label="Карта региональных статусов"></div>
+            <div class="map-disclaimer">Метки обозначают регион целиком и не указывают место нахождения или движения объекта.</div>
+          </section>
+          <section class="panel feed-panel">
+            <div class="panel-heading"><div><div class="panel-kicker">ПОСЛЕДНИЕ ОБНОВЛЕНИЯ</div><h2>Лента событий</h2></div><button class="text-btn" data-goto="events">Вся лента →</button></div>
+            <div class="feed-filters"><button class="filter-chip active" data-filter="all">Все</button><button class="filter-chip" data-filter="official">Заявлены официальными</button><button class="filter-chip" data-filter="unconfirmed">Неподтверждённые</button></div>
+            <div id="recentFeed" class="event-list empty-feed"><div class="empty-state"><div class="empty-symbol">⌁</div><strong>Событий пока нет</strong><p>После подключения источников сообщения появятся здесь. Сейчас приложение не получает оперативную информацию.</p></div></div>
+          </section>
+        </div>
+
+        <section class="panel region-preview-panel">
+          <div class="panel-heading"><div><div class="panel-kicker">БЫСТРЫЙ ДОСТУП</div><h2>Выбранные регионы</h2></div><button class="text-btn" data-goto="favorites">Настроить избранное →</button></div>
+          <div class="favorite-strip" id="favoritePreview"><div class="favorite-empty">Добавьте регионы в избранное, чтобы видеть их статус на главном экране.</div></div>
+        </section>
+      </section>
+
+      <section class="content-view" id="view-events">
+        <div class="page-heading"><div><div class="eyebrow">МОНИТОРИНГ СООБЩЕНИЙ</div><h1>Лента событий</h1><p>Все импортированные сообщения с указанием источника и уровня подтверждения.</p></div><button class="outline-btn" id="eventsImportBtn">＋ Импортировать JSON</button></div>
+        <div class="toolbar"><input id="eventSearch" class="search-input" type="search" placeholder="Поиск по региону, источнику или тексту…"><select id="eventTypeFilter" class="select-input"><option value="all">Все типы</option><option value="uav">Опасность БПЛА</option><option value="missile">Ракетная опасность</option><option value="air">Авиационная опасность</option><option value="cancelled">Отбой / отмена</option></select><select id="eventTrustFilter" class="select-input"><option value="all">Любой статус</option><option value="official">Заявлены официальными</option><option value="unconfirmed">Не подтверждено</option></select></div>
+        <div class="panel event-table-panel"><div class="table-head"><span>СООБЩЕНИЕ</span><span>ИСТОЧНИК</span><span>ВРЕМЯ</span><span>СТАТУС</span></div><div id="allEvents" class="table-body"><div class="empty-state table-empty"><div class="empty-symbol">≋</div><strong>Нет импортированных событий</strong><p>Добавьте JSON с сообщениями из официальных или проверяемых публичных источников.</p></div></div></div>
+      </section>
+
+      <section class="content-view" id="view-regions">
+        <div class="page-heading"><div><div class="eyebrow">РЕГИОНАЛЬНОЕ ПОКРЫТИЕ</div><h1>Регионы</h1><p>Статус показывается только на уровне субъекта. Не является точкой обнаружения угрозы.</p></div></div>
+        <div class="toolbar"><input id="regionSearch" class="search-input" type="search" placeholder="Найти регион…"><select id="regionSort" class="select-input"><option value="name">По названию</option><option value="status">Сначала с предупреждениями</option><option value="favorite">Сначала избранные</option></select></div>
+        <div id="regionGrid" class="region-grid"></div>
+      </section>
+
+      <section class="content-view" id="view-history">
+        <div class="page-heading"><div><div class="eyebrow">АРХИВ</div><h1>История предупреждений</h1><p>Локальный журнал импортированных событий. Он не заменяет официальный архив оповещений.</p></div><button class="outline-btn" id="exportBtn">↓ Экспорт JSON</button></div>
+        <div class="history-summary" id="historySummary"></div><div id="historyList" class="history-list"></div>
+      </section>
+
+      <section class="content-view" id="view-favorites">
+        <div class="page-heading"><div><div class="eyebrow">ПЕРСОНАЛЬНЫЕ НАСТРОЙКИ</div><h1>Избранные регионы</h1><p>Выберите регионы, по которым хотите видеть сводку и получать уведомления.</p></div></div>
+        <div class="panel favorites-panel"><input id="favoriteSearch" class="search-input full-search" type="search" placeholder="Добавить регион…"><div id="favoriteManager" class="favorite-manager"></div></div>
+      </section>
+
+      <section class="content-view" id="view-settings">
+        <div class="page-heading"><div><div class="eyebrow">КОНФИГУРАЦИЯ</div><h1>Настройки</h1><p>Уведомления, источники и локальные данные приложения.</p></div></div>
+        <div class="settings-grid">
+          <section class="panel settings-card"><div class="settings-title"><div class="settings-icon">♧</div><div><h2>Уведомления</h2><p>Локальные уведомления на этом устройстве</p></div></div><div class="setting-row"><div><strong>Системные уведомления</strong><small id="permissionState">Разрешение не запрошено</small></div><button class="primary-btn" id="permissionBtn">Разрешить</button></div><div class="setting-row"><div><strong>Только избранные регионы</strong><small>Фильтровать локальные уведомления по избранному</small></div><label class="switch"><input id="favoritesOnly" type="checkbox"><span></span></label></div><div class="setting-row"><div><strong>Звуковой сигнал</strong><small>Для новых записей, пока сайт или приложение открыты</small></div><label class="switch"><input id="soundEnabled" type="checkbox"><span></span></label></div><p class="setting-note">Важно: серверные push-уведомления, когда приложение закрыто, пока не настроены. Для них потребуется сервер доставки и ключи Web Push.</p></section>
+          <section class="panel settings-card"><div class="settings-title"><div class="settings-icon">⌁</div><div><h2>Источники данных</h2><p>Управление каналами поступления сообщений</p></div></div><div class="source-empty"><span class="source-empty-icon">×</span><div><strong id="settingsSourceTitle">Источники не подключены</strong><small id="settingsSourceDesc">Платформа не получает текущие предупреждения.</small></div></div><label class="feed-url-field"><span>Адрес JSON-ленты (HTTPS)</span><input id="feedUrlInput" class="search-input" type="url" placeholder="./data/events.json или https://example.org/events.json" autocomplete="url"></label><div class="setting-row"><div><strong>Автообновление</strong><small>Проверять JSON-файл каждые 45 секунд, пока приложение открыто</small></div><button class="primary-btn" id="saveFeedUrl">Сохранить и проверить</button></div><button class="outline-btn full-btn" id="settingsImportBtn">Импортировать файл JSON</button><div class="setting-note">По умолчанию используется локальный файл ./data/events.json. Его можно обновлять вручную при публикации сайта. Внешний домен должен разрешать CORS. Проверка выполняется каждые 45 секунд только пока сайт или приложение открыты. Автоматические официальные коннекторы не подключены. Метка источника не является независимой проверкой.</div></section>
+          <section class="panel settings-card"><div class="settings-title"><div class="settings-icon">▤</div><div><h2>Данные и приватность</h2><p>Все импортированные записи хранятся локально</p></div></div><div class="setting-row"><div><strong>Экспортировать данные</strong><small>Сохранить текущие события и настройки</small></div><button class="small-outline" id="settingsExportBtn">Экспорт</button></div><div class="setting-row"><div><strong>Удалить локальные события</strong><small>Удаляет импортированную историю на этом устройстве</small></div><button class="small-danger" id="clearBtn">Очистить</button></div><div class="setting-note">Аккаунтов и серверной базы нет. Избранное, настройки и история сохраняются только на этом устройстве. Серверные push-уведомления при закрытом приложении не реализованы. Для экстренных ситуаций следуйте официальным инструкциям местных властей.</div></section>
+          <section class="panel settings-card about-card"><div class="settings-title"><div class="settings-icon">SW</div><div><h2>О SkyWatch</h2><p>Версия 0.2.0 · без аккаунта и базы данных</p></div></div><p>SkyWatch — гражданский интерфейс региональных предупреждений. Это независимый информационный инструмент, не официальный канал экстренного оповещения. Отметка «заявлено официальным» переносится из JSON-ленты и сама по себе не подтверждает подлинность источника.</p><div class="about-tags"><span>Обычный сайт</span><span>Android APK</span><span>Локальное хранение</span><span>Без платных сервисов</span></div></section>
+        </div>
+      </section>
+
+      <footer class="app-footer"><span>SKYWATCH · CIVIL ALERT NETWORK</span><span>Данные должны подтверждаться официальными сообщениями. <a href="https://mchs.gov.ru/" target="_blank" rel="noopener">МЧС России ↗</a></span></footer>
+    </main>
+  </div>
+
+  <input type="file" id="jsonFile" accept=".json,application/json" hidden>
+  <div class="modal-backdrop" id="importModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="importTitle"><div class="modal-head"><div><div class="panel-kicker">ИМПОРТ ДАННЫХ</div><h2 id="importTitle">Добавить сообщения</h2></div><button class="close-modal" id="closeImport" aria-label="Закрыть">×</button></div><p>Выберите JSON-файл с сообщениями. Каждая запись должна содержать регион, тип, источник, время публикации и статус подтверждения.</p><div class="format-hint"><strong>Формат файла:</strong><code>[ { "region": "Московская область", "type": "info", "trust": "unconfirmed", "source": "Демонстрационный источник (не подключён)", "publishedAt": "2026-12-08T10:30:00+03:00", "text": "Текст официального сообщения", "status": "active" } ]</code></div><div class="modal-actions"><button class="outline-btn" id="downloadExample">Скачать пример JSON</button><button class="primary-btn" id="chooseFile">Выбрать файл</button></div><div class="modal-error" id="importError" role="alert"></div></div></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
