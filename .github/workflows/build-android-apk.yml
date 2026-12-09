@@ -36,14 +36,14 @@ jobs:
           gradle-version: '8.11.1'
           cache-disabled: true
 
-      - name: Sync website into Android app
+      - name: Sync GitHub Pages site into Android app
         shell: bash
         run: |
-          test -s website/index.html
+          test -s docs/index.html
           test -s android/app/src/main/java/com/skywatch/app/MainActivity.kt
           rm -rf android/app/src/main/assets/site
           mkdir -p android/app/src/main/assets/site
-          cp -a website/. android/app/src/main/assets/site/
+          cp -a docs/. android/app/src/main/assets/site/
           test -s android/app/src/main/assets/site/index.html
 
       - name: Assemble APK
