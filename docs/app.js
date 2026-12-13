@@ -255,14 +255,29 @@ function renderRegionGrid() {
 }
 function stateRank(state){return ({alert:0,unconfirmed:1,clear:2,stale:3,unknown:4})[state] ?? 5;}
 function renderFavorites() {
-  const manager = document.getElementById('favoriteManager'); manager.replaceChildren();
+  const manager = document.getElementById('favoriteManager');
+  manager.replaceChildren();
   const query = document.getElementById('favoriteSearch').value.trim().toLocaleLowerCase('ru');
-  REGIONS.filter(r => r.name.toLocaleLowerCase('ru').includes(query)).sort((a,b)=>a.name.localeCompare(b.name,'ru')).forEach(r => {
-    const label = createEl('label','favorite-option'); const input = document.createElement('input'); input.type='checkbox'; input.checked=favorites.includes(r.name);
-    const supported = !!REGION_CODE_BY_NAME[r.name]; input.disabled=!supported;
-    if (!supported) label.title='Текущий источник не предоставляет статус для этого региона';
-    input.addEventListener('change',()=>toggleFavorite(r.name)); label.append(input,createEl('span','',r.name)); manager.append(label);
-  });
+  REGIONS
+    .filter(region => region.name.toLocaleLowerCase('ru').includes(query))
+    .sort((a,b) => a.name.localeCompare(b.name,'ru'))
+    .forEach(region => {
+      const row = createEl('div','favorite-option');
+      const supported = !!REGION_CODE_BY_NAME[region.name];
+      const selected = favorites.includes(region.name);
+      const star = createEl('button',`favorite-star ${selected ? 'active' : ''}`,selected ? '★' : '☆');
+      star.type = 'button';
+      star.disabled = !supported;
+      star.setAttribute('aria-pressed',selected ? 'true' : 'false');
+      star.setAttribute('aria-label',(selected ? 'Убрать из избранного: ' : 'Добавить в избранное: ') + region.name);
+      star.title = supported
+        ? (selected ? 'Убрать из избранного' : 'Добавить в избранное')
+        : 'Текущий источник не предоставляет статус для этого региона';
+      star.addEventListener('click',() => toggleFavorite(region.name));
+      row.append(star,createEl('span','favorite-option-name',region.name));
+      if (!supported) row.append(createEl('small','favorite-option-note','Нет в источнике'));
+      manager.append(row);
+    });
 }
 function renderFavoritePreview() {
   const host = document.getElementById('favoritePreview'); host.replaceChildren();
