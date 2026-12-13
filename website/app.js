@@ -22,13 +22,13 @@ const REGION_NAMES_BY_CODE = {
   'RU-IVA':'Ивановская область','RU-IN':'Ингушетия','RU-IRK':'Иркутская область','RU-KB':'Кабардино-Балкария','RU-KGD':'Калининградская область',
   'RU-KL':'Калмыкия','RU-KLU':'Калужская область','RU-KAM':'Камчатский край','RU-KC':'Карачаево-Черкесия','RU-KR':'Карелия',
   'RU-KEM':'Кемеровская область','RU-KIR':'Кировская область','RU-KO':'Коми','RU-KOS':'Костромская область','RU-KDA':'Краснодарский край',
-  'RU-KYA':'Красноярский край','UA-43':'Крым','RU-KGN':'Курганская область','RU-KRS':'Курская область','RU-LEN':'Ленинградская область',
+  'RU-KYA':'Красноярский край','RU-CR':'Крым','RU-KGN':'Курганская область','RU-KRS':'Курская область','RU-LEN':'Ленинградская область',
   'RU-LIP':'Липецкая область','RU-MAG':'Магаданская область','RU-ME':'Марий Эл','RU-MO':'Мордовия','RU-MOS':'Москва',
   'RU-MOW':'Московская область','RU-MUR':'Мурманская область','RU-NEN':'Ненецкий автономный округ','RU-NIZ':'Нижегородская область','RU-NGR':'Новгородская область',
   'RU-NVS':'Новосибирская область','RU-OMS':'Омская область','RU-ORE':'Оренбургская область','RU-ORL':'Орловская область','RU-PNZ':'Пензенская область',
   'RU-PER':'Пермский край','RU-PRI':'Приморский край','RU-PSK':'Псковская область','RU-AL':'Республика Алтай','RU-BA':'Башкортостан',
   'RU-ROS':'Ростовская область','RU-RYA':'Рязанская область','RU-SAM':'Самарская область','RU-SPE':'Санкт-Петербург','RU-SAR':'Саратовская область',
-  'RU-SAK':'Сахалинская область','RU-SVE':'Свердловская область','UA-40':'Севастополь','RU-SMO':'Смоленская область','RU-STA':'Ставропольский край',
+  'RU-SAK':'Сахалинская область','RU-SVE':'Свердловская область','RU-SE':'Севастополь','RU-SMO':'Смоленская область','RU-STA':'Ставропольский край',
   'RU-TAM':'Тамбовская область','RU-TA':'Татарстан','RU-TVE':'Тверская область','RU-TOM':'Томская область','RU-TUL':'Тульская область',
   'RU-TY':'Тыва','RU-TYU':'Тюменская область','RU-UD':'Удмуртия','RU-ULY':'Ульяновская область','RU-KHA':'Хабаровский край',
   'RU-KK':'Хакасия','RU-KHM':'Ханты-Мансийский автономный округ','RU-CHE':'Челябинская область','RU-CE':'Чечня','RU-CU':'Чувашия',
@@ -37,10 +37,10 @@ const REGION_NAMES_BY_CODE = {
 const REGION_CODE_BY_NAME = Object.fromEntries(Object.entries(REGION_NAMES_BY_CODE).map(([code, name]) => [name, code]));
 
 let events = loadJSON(STORAGE.events, []);
-let favorites = loadJSON(STORAGE.favorites, []);
+let favorites = loadJSON(STORAGE.favorites, []).filter(name => typeof name === 'string' && !!REGION_CODE_BY_NAME[name]);
 let shelters = loadJSON(STORAGE.shelters, []);
 const storedSettings = loadJSON(STORAGE.settings, null);
-let settings = Object.assign({ favoritesOnly: false, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
+let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
 if (!storedSettings || storedSettings.feedUrl === './data/events.json') settings.feedUrl = DEFAULT_FEED_URL;
 let map = null;
 let currentFeedFilter = 'all';
@@ -232,8 +232,11 @@ function renderRegionGrid() {
     const card = createEl('article','region-card');
     const top = createEl('div','region-card-top');
     top.append(createEl('strong','',region.name));
+    const supported = !!REGION_CODE_BY_NAME[region.name];
     const star = createEl('button',`star-btn ${favorites.includes(region.name)?'active':''}`,favorites.includes(region.name)?'★':'☆');
-    star.type='button'; star.setAttribute('aria-label',favorites.includes(region.name)?'Убрать из избранного':'Добавить в избранное');
+    star.type='button'; star.disabled=!supported;
+    star.title=supported ? (favorites.includes(region.name)?'Убрать из избранного':'Добавить в избранное') : 'Этот регион не поддерживается текущим API';
+    star.setAttribute('aria-label',star.title);
     star.addEventListener('click',()=>toggleFavorite(region.name)); top.append(star);
     card.append(top,createEl('small','',state.event?`${state.event.source} · ${fmtDate(state.event.publishedAt)}`:'Событий нет в локальном наборе'));
     const status = createEl('div','region-status'); status.append(createEl('i',`status-mini ${state.state==='alert'?'alert':state.state==='unconfirmed'?'unconfirmed':state.state==='clear'?'clear':state.state==='stale'?'stale':''}`),createEl('span','',state.text)); card.append(status);
@@ -247,6 +250,8 @@ function renderFavorites() {
   const query = document.getElementById('favoriteSearch').value.trim().toLocaleLowerCase('ru');
   REGIONS.filter(r => r.name.toLocaleLowerCase('ru').includes(query)).sort((a,b)=>a.name.localeCompare(b.name,'ru')).forEach(r => {
     const label = createEl('label','favorite-option'); const input = document.createElement('input'); input.type='checkbox'; input.checked=favorites.includes(r.name);
+    const supported = !!REGION_CODE_BY_NAME[r.name]; input.disabled=!supported;
+    if (!supported) label.title='Текущий источник не предоставляет статус для этого региона';
     input.addEventListener('change',()=>toggleFavorite(r.name)); label.append(input,createEl('span','',r.name)); manager.append(label);
   });
 }
@@ -268,6 +273,7 @@ function renderHistory() {
   if(!events.length)host.append(createEl('div','empty-state','История пока пуста'));
 }
 function toggleFavorite(name) {
+  if (!REGION_CODE_BY_NAME[name]) { toast('Текущий источник не предоставляет статус для этого региона.'); return; }
   favorites = favorites.includes(name) ? favorites.filter(x=>x!==name) : [...favorites,name];
   saveAll(); renderFavorites();renderFavoritePreview();renderRegionGrid();toast(favorites.includes(name)?'Регион добавлен в избранное':'Регион удалён из избранного');
 }
@@ -525,6 +531,10 @@ async function pollFeed(showToast=false) {
   let url;
   try { url=new URL(settings.feedUrl,location.href); if(!['https:','http:'].includes(url.protocol))throw new Error('Поддерживаются только HTTP/HTTPS адреса.'); if(location.protocol==='https:'&&url.protocol!=='https:')throw new Error('На HTTPS-сайте лента должна также использовать HTTPS.'); }
   catch(err){updateConnectionStatus('error',err.message);if(showToast)toast(err.message);return;}
+  if (settings.feedUrl === DEFAULT_FEED_URL && settings.favoritesOnly && favorites.length) {
+    const selectedCodes = favorites.map(name => REGION_CODE_BY_NAME[name]).filter(Boolean);
+    if (selectedCodes.length) url.searchParams.set('region', [...new Set(selectedCodes)].join(','));
+  }
   updateConnectionStatus('checking');
   try {
     const response=await fetch(url.href,{method:'GET',cache:'no-store',headers:{'Accept':'application/json'}});
