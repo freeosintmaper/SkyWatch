@@ -9,7 +9,7 @@
   <link rel="icon" href="assets/icon-192.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
 </head>
 <body>
   <div class="app-shell">
@@ -182,7 +182,7 @@
   <input type="file" id="jsonFile" accept=".json,application/json" hidden>
   <div class="modal-backdrop" id="importModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="importTitle"><div class="modal-head"><div><div class="panel-kicker">ИМПОРТ ДАННЫХ</div><h2 id="importTitle">Добавить сообщения</h2></div><button class="close-modal" id="closeImport" aria-label="Закрыть">×</button></div><p>Выберите JSON-файл с сообщениями. Каждая запись должна содержать регион, тип, источник, время публикации и статус подтверждения.</p><div class="format-hint"><strong>Формат файла:</strong><code>[ { "region": "Московская область", "type": "info", "trust": "unconfirmed", "source": "Демонстрационный источник (не подключён)", "publishedAt": "2026-12-08T10:30:00+03:00", "text": "Текст официального сообщения", "status": "active" } ]</code></div><div class="modal-actions"><button class="outline-btn" id="downloadExample">Скачать пример JSON</button><button class="primary-btn" id="chooseFile">Выбрать файл</button></div><div class="modal-error" id="importError" role="alert"></div></div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
   <script src="app.js"></script>
 </body>
 </html>
