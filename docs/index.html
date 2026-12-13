@@ -129,7 +129,24 @@
 
       <section class="content-view" id="view-shelters">
         <div class="page-heading"><div><div class="eyebrow">ЛОКАЛЬНЫЙ СПИСОК</div><h1>Укрытия</h1><p>Список адресов хранится на этом устройстве и доступен без интернета после импорта. SkyWatch не выдумывает точки и не выдаёт непроверенные адреса за официальные укрытия.</p></div><button class="outline-btn" id="shelterImportBtn">＋ Импортировать GeoJSON</button></div>
-        <div class="panel shelter-notice"><strong>Важно о маршрутах</strong><p>Для добавления точек используйте только список, полученный от местных властей или ответственной организации. Метки в импортированном файле не проверяются SkyWatch. Переход к маршруту открывает внешнюю картографическую службу и требует интернета; офлайн сохраняются только сам список и памятки.</p><input type="file" id="shelterFile" accept=".json,.geojson,application/geo+json,application/json" hidden><div id="shelterMap" class="shelter-map" role="application" aria-label="Карта импортированных укрытий">Здесь появятся точки из загруженного GeoJSON. Для карты требуется интернет.</div><p class="map-disclaimer">Подложка: © OpenStreetMap contributors. Карта и внешний маршрут требуют интернет-соединения; без сети остаётся локальный список адресов.</p><div id="shelterList" class="shelter-grid"><div class="empty-state"><strong>Список укрытий не загружен</strong><p>Импортируйте GeoJSON FeatureCollection с точками (Point), названием и адресом.</p></div></div></div>
+        <div class="panel shelter-notice"><strong>Важно о маршрутах</strong><p>Для добавления точек используйте только список, полученный от местных властей или ответственной организации. Метки в импортированном файле не проверяются SkyWatch. Переход к маршруту открывает внешнюю картографическую службу и требует интернета; офлайн сохраняются только сам список и памятки.</p><input type="file" id="shelterFile" accept=".json,.geojson,application/geo+json,application/json" hidden><section class="shelter-compass" aria-labelledby="shelterCompassTitle">
+              <div>
+                <div class="panel-kicker">РАБОТА БЕЗ СЕТИ</div>
+                <h2 id="shelterCompassTitle">Ближайшее импортированное укрытие</h2>
+                <p>По отдельному нажатию можно запросить одноразовую геопозицию устройства. Расстояние и азимут рассчитываются локально; координаты не сохраняются и не отправляются. GPS может работать без мобильного интернета, но его доступность зависит от устройства и условий приёма.</p>
+              </div>
+              <button class="primary-btn shelter-compass-button" id="shelterCompassBtn" type="button" disabled>Найти ближайшее укрытие</button>
+              <p class="shelter-compass-status" id="shelterCompassStatus" role="status" aria-live="polite">Сначала импортируйте список укрытий GeoJSON.</p>
+              <div class="shelter-compass-result" id="shelterCompassResult" hidden>
+                <div class="shelter-compass-arrow" id="shelterCompassArrow" aria-label="Направление к укрытию">↑</div>
+                <div class="shelter-compass-details">
+                  <strong id="shelterCompassName"></strong>
+                  <span id="shelterCompassDetail"></span>
+                </div>
+              </div>
+              <p class="shelter-compass-footnote">Это расстояние по прямой, а не безопасный пешеходный маршрут. Адрес и координаты импортированной точки не проверяются SkyWatch. Следуйте указаниям местных властей и выбирайте безопасный путь самостоятельно.</p>
+            </section>
+            <div id="shelterMap" class="shelter-map" role="application" aria-label="Карта импортированных укрытий">Здесь появятся точки из загруженного GeoJSON. Для карты требуется интернет.</div><p class="map-disclaimer">Подложка: © OpenStreetMap contributors. Карта и внешний маршрут требуют интернет-соединения; без сети остаётся локальный список адресов.</p><div id="shelterList" class="shelter-grid"><div class="empty-state"><strong>Список укрытий не загружен</strong><p>Импортируйте GeoJSON FeatureCollection с точками (Point), названием и адресом.</p></div></div></div>
       </section>
 
       <section class="content-view" id="view-guides">
