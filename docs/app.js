@@ -296,6 +296,7 @@ function renderMap() {
   }
 
   if (!map) {
+    mapHost.replaceChildren();
     map = window.L.map(mapHost, {
       zoomControl: true,
       scrollWheelZoom: false,
@@ -387,7 +388,7 @@ function updateMapSourceMeta() {
     } else {
       const time = toDate(sourceSummary.updatedAt).getTime();
       const age = Date.now() - time;
-      const fresh = Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= 5 * 60 * 1000;
+      const fresh = feedState !== 'error' && Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= 5 * 60 * 1000;
       freshness.textContent = (fresh ? 'Данные обновлены: ' : 'Нет свежего обновления: ') + fmtDate(sourceSummary.updatedAt);
     }
   }
@@ -562,7 +563,9 @@ function normalizeAlertSnapshot(data) {
       ? 'Официальный канал не публиковал сообщение о режиме более 24 часов; текущий статус определяют ретрансляторы.'
       : officialInfo && officialInfo.status === 'unreachable'
         ? 'Официальный канал недоступен агрегатору; статус передан ретрансляторами.'
-        : '';
+        : officialInfo && officialInfo.status === 'deciding'
+          ? 'Агрегатор сообщает, что официальный канал сейчас определяет региональный статус.'
+          : '';
     const details = [
       uav ? 'Объявлена опасность БПЛА' : '',
       missile ? 'Объявлена ракетная опасность' : '',
@@ -892,7 +895,7 @@ function scheduleNextFeedPoll() {
   if (!settings.feedUrl || document.hidden) return;
   // The upstream snapshot is cached for about one minute; an open event stream lets
   // the app reduce background requests without losing change notifications.
-  const delay = streamAvailable ? 5 * 60 * 1000 : 60 * 1000;
+  const delay = 60 * 1000;
   feedTimer = setTimeout(async () => {
     await pollFeed(false);
     scheduleNextFeedPoll();
@@ -906,7 +909,7 @@ function startFeedPolling() {
   if (!settings.feedUrl || document.hidden) return;
 
   const canStream = settings.feedUrl === DEFAULT_FEED_URL &&
-    favorites.length > 0 &&
+    settings.favoritesOnly && favorites.length > 0 &&
     typeof window.EventSource !== 'undefined';
 
   if (canStream) {
