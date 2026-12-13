@@ -1,6 +1,6 @@
 [package]
 name = "skywatch"
-version = "1.1.0"
+version = "1.2.0"
 description = "SkyWatch regional warning interface"
 authors = ["SkyWatch"]
 edition = "2021"
