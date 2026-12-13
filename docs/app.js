@@ -1090,6 +1090,8 @@ function importShelterFile(file) {
       }).filter(Boolean);
       if (!incoming.length) throw new Error('Не найдены корректные Point-точки с названием и координатами.');
       shelters = [...new Map([...shelters,...incoming].map(x=>[x.id,x])).values()].slice(0,5000);
+      shelterBearingTarget = null;
+      updateShelterCompassUI(null);
       saveAll(); renderShelters();
       toast(`Сохранено точек укрытий: ${incoming.length}. Их достоверность не проверялась.`);
     } catch (error) {
