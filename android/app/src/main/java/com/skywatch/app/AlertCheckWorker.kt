@@ -20,6 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
@@ -31,13 +32,19 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
         val monitored = runCatching { JSONArray(prefs.getString(KEY_REGIONS, "[]") ?: "[]") }.getOrNull()
             ?: return Result.failure()
         if (monitored.length() == 0) return Result.success()
+        val regionCodes = (0 until monitored.length())
+            .map { monitored.optString(it) }
+            .filter { REGION_NAMES.containsKey(it) }
+            .distinct()
+        if (regionCodes.isEmpty()) return Result.success()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return Result.success()
 
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(FEED_URL).openConnection() as HttpURLConnection).apply {
+            val regionQuery = URLEncoder.encode(regionCodes.joinToString(","), Charsets.UTF_8.name())
+            connection = (URL("$FEED_URL&region=$regionQuery").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12_000
                 readTimeout = 15_000
