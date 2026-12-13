@@ -9,8 +9,8 @@ on:
       - "android/app/build.gradle.kts"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/java/com/skywatch/app/**"
-      - "android/app/src/main/res/drawable/ic_skywatch_tile.xml"
-      - "android/app/src/main/res/drawable/ic_skywatch_tile.xml"
+      - "android/app/src/main/res/**"
+      - "android/app/src/main/res/**"
       - ".github/workflows/validate-web.yml"
       - ".github/workflows/build-android-apk.yml"
       - ".github/workflows/release-build-assets.yml"
@@ -21,7 +21,7 @@ on:
       - "android/app/build.gradle.kts"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/java/com/skywatch/app/**"
-      - "android/app/src/main/res/drawable/ic_skywatch_tile.xml"
+      - "android/app/src/main/res/**"
       - ".github/workflows/validate-web.yml"
       - ".github/workflows/build-android-apk.yml"
       - ".github/workflows/release-build-assets.yml"
@@ -157,6 +157,26 @@ jobs:
               raise SystemExit("MonitoringTileService.kt is missing")
           if not Path("android/app/src/main/res/drawable/ic_skywatch_tile.xml").is_file():
               raise SystemExit("Quick Settings tile icon is missing")
+
+          widget = app.find("receiver")
+          if widget is None or widget.get(android_ns + "name") != ".SkyWatchWidgetProvider":
+              raise SystemExit("Android home-screen widget provider is missing")
+          widget_actions = [item.get(android_ns + "name") for item in widget.findall("./intent-filter/action")]
+          if "android.appwidget.action.APPWIDGET_UPDATE" not in widget_actions:
+              raise SystemExit("Android home-screen widget update action is missing")
+          widget_meta = widget.find("meta-data")
+          if widget_meta is None or widget_meta.get(android_ns + "resource") != "@xml/widget_skywatch_info":
+              raise SystemExit("Android home-screen widget provider metadata is missing")
+          if not Path("android/app/src/main/java/com/skywatch/app/SkyWatchWidgetProvider.kt").is_file():
+              raise SystemExit("SkyWatchWidgetProvider.kt is missing")
+          widget_layout = ET.parse("android/app/src/main/res/layout/widget_skywatch.xml").getroot()
+          widget_info = ET.parse("android/app/src/main/res/xml/widget_skywatch_info.xml").getroot()
+          if widget_layout.tag != "LinearLayout" or widget_info.tag != "appwidget-provider":
+              raise SystemExit("Android widget XML resources are invalid")
+          worker = Path("android/app/src/main/java/com/skywatch/app/AlertCheckWorker.kt").read_text(encoding="utf-8")
+          if "SkyWatchWidgetProvider.updateAll" not in worker or "KEY_API_UPDATED_AT" not in worker:
+              raise SystemExit("Android widget is not refreshed after monitor attempts")
+
           main_activity = Path("android/app/src/main/java/com/skywatch/app/MainActivity.kt").read_text(encoding="utf-8")
           if "setGeolocationEnabled(true)" not in main_activity or "onGeolocationPermissionsShowPrompt" not in main_activity:
               raise SystemExit("Android WebView one-time geolocation permission handling is missing")
@@ -180,7 +200,7 @@ jobs:
           if "ANDROID_KEYSTORE_BASE64" not in release_workflow or "ANDROID_KEYSTORE_BASE64" not in Path(".github/workflows/build-android-apk.yml").read_text(encoding="utf-8"):
               raise SystemExit("Optional secure release signing is missing")
 
-          print(f"OK: {len(page.ids)} unique IDs, {len(required)} JS bindings, {len(page.local)} local assets, Android Quick Settings tile, foreground-only location, v1.2.0 metadata and docs/website mirrors.")
+          print(f"OK: {len(page.ids)} unique IDs, {len(required)} JS bindings, {len(page.local)} local assets, Android Quick Settings tile and home-screen widget, foreground-only location, v1.2.0 metadata and docs/website mirrors.")
 
           tile = app.find("service")
           if tile is None or tile.get(android_ns + "name") != ".MonitoringTileService":
