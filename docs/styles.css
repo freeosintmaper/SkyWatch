@@ -402,3 +402,27 @@ body.map-expanded-open{overflow:hidden}
 
 .events-more,.history-more{display:block;margin:14px auto 4px;min-width:190px;height:40px;border-radius:11px}
 .events-more:hover,.history-more:hover{border-color:rgba(131,186,255,.55);background:rgba(35,68,101,.72)}
+
+
+/* Favorites: accessible star selection instead of checkboxes */
+.favorite-manager .favorite-option{
+  min-height:54px;padding:8px 10px 8px 12px;gap:10px;
+  display:flex;align-items:center;justify-content:flex-start;
+  border-radius:12px;cursor:default;
+}
+.favorite-option-name{flex:1;min-width:0;font-size:12px;font-weight:650;line-height:1.35;color:#d4e1ef}
+.favorite-option-note{font-size:9px;color:#7e91a7;white-space:nowrap}
+.favorite-star{
+  width:36px;height:36px;flex:none;display:grid;place-items:center;
+  border:1px solid rgba(143,171,202,.13);border-radius:11px;
+  background:rgba(8,18,31,.38);color:#8297ad;
+  font-size:23px;line-height:1;transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease;
+}
+.favorite-star:hover:not(:disabled){transform:scale(1.05);background:rgba(238,190,103,.10);border-color:rgba(238,190,103,.36);color:#f3ce88}
+.favorite-star.active{background:rgba(238,190,103,.13);border-color:rgba(238,190,103,.27);color:#f1c778;text-shadow:0 0 14px rgba(241,199,120,.18)}
+.favorite-star:disabled{opacity:.35;cursor:not-allowed}
+.favorite-star:focus-visible{outline:2px solid #8fc5ff;outline-offset:3px}
+@media(max-width:520px){
+  .favorite-manager{grid-template-columns:1fr}
+  .favorite-option-name{font-size:12px}
+}
