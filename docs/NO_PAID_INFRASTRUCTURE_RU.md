@@ -36,7 +36,7 @@ Workflow не создают платные облачные ресурсы. Git
 
 ## Карта
 
-Основная карта использует стандартные тайлы OpenStreetMap через Leaflet. Атрибуция отображается на карте. Тайлы не скачиваются заранее и не кэшируются принудительно, так как публичный tile.openstreetmap.org запрещает массовую загрузку и prefetch. Карта требует интернет; поставщик может ограничивать нагрузку и не предоставляет SLA. Подробности: https://operations.osmfoundation.org/policies/tiles/.
+Leaflet 1.9.4 загружается с jsDelivr по закреплённому URL с Subresource Integrity. Основная карта использует стандартные тайлы OpenStreetMap через Leaflet. Атрибуция отображается на карте. Тайлы не скачиваются заранее и не кэшируются принудительно, так как публичный tile.openstreetmap.org запрещает массовую загрузку и prefetch. Карта требует интернет; поставщик может ограничивать нагрузку и не предоставляет SLA. Подробности: https://operations.osmfoundation.org/policies/tiles/.
 
 ## Укрытия и маршруты
 
@@ -53,4 +53,4 @@ SkyWatch не интегрирован с диспетчерской и не о�
 
 ## GitHub Releases
 
-Workflow `release-build-assets.yml` запускается после публикации GitHub Release и собирает файлы для соответствующего тега: debug APK, unsigned AAB, Windows NSIS installer и SHA-256. Debug APK можно установить для тестирования, но он подписан отладочным ключом; AAB остаётся неподписанным. Для production необходим личный защищённый upload key, который не хранится в репозитории.
+Workflow `release-build-assets.yml` запускается после публикации GitHub Release и собирает файлы для соответствующего тега: debug APK, release APK, release AAB, Windows NSIS installer и SHA-256. Debug APK подписывается отладочным ключом для тестирования. Release APK/AAB подписываются, только если настроены защищённые Secrets; иначе явно помечаются unsigned. Release-компилятор не кладёт ключ или пароль в исходники.
