@@ -16,6 +16,7 @@ SkyWatch объединяет обычный сайт, устанавливае�
 - В разделе «Избранное» чекбоксы заменены на доступные звёздочки с состоянием выбрано/не выбрано.
 - Добавлено необязательное локальное озвучивание новых региональных сообщений средствами синтеза речи устройства.
 - Добавлен необязательный Wake Lock: экран остаётся включённым, пока приложение активно и устройство поддерживает API.
+- Добавлена плитка Android Quick Settings для включения/выключения фонового мониторинга избранных регионов.
 - Версии Android, Windows и сайта согласованы на 1.2.0.
 - Добавлен автоматический workflow, который собирает APK, AAB и Windows installer и прикрепляет их к опубликованным GitHub Releases.
 
@@ -94,7 +95,7 @@ SkyWatch не содержит универсальной базы укрыти�
 
 ## GitHub Releases
 
-Публикация релиза создаётся в GitHub Releases с тегом `vX.Y.Z`. После события `release: published` workflow `.github/workflows/release-build-assets.yml` автоматически собирает и прикрепляет Android debug APK, неподписанный release AAB, Windows NSIS installer и файл SHA-256. APK подписан отладочным ключом Android SDK для установки/тестирования; он не является production-подписью. AAB не подписан и перед Google Play требует защищённого upload key. Исторические версии: 1.0.0, 1.1.0 и 1.2.0; теги и релизы создаются отдельно для каждого соответствующего commit.
+Публикация релиза создаётся в GitHub Releases с тегом `vX.Y.Z`. После события `release: published` workflow `.github/workflows/release-build-assets.yml` автоматически собирает и прикрепляет Android debug APK, release APK, release AAB, Windows NSIS installer и файл SHA-256. Release APK/AAB подписываются, только если владелец заранее добавил четыре защищённых GitHub Actions Secrets; иначе файлы прикладываются с пометкой `unsigned`. Debug APK всегда остаётся тестовой сборкой, подписанной debug key. Исторические версии: 1.0.0, 1.1.0 и 1.2.0; теги и релизы создаются отдельно для каждого соответствующего commit.
 
 ## Сборки
 
@@ -104,9 +105,9 @@ Workflow: Actions → **SkyWatch — Build Android APK and release AAB**.
 
 Артефакты:
 - **SkyWatch-debug-APK** — отладочный APK для установки и проверки.
-- **SkyWatch-release-AAB-unsigned** — неподписанный Release App Bundle для подготовки релиза. Для Google Play его ещё нужно подписать защищённым upload key; ключи нельзя коммитить в публичный репозиторий.
+- **SkyWatch-release-Android** — release APK, release AAB и `SIGNING_STATUS.txt`. Сборка подписывает их, если доступны защищённые GitHub Actions Secrets; иначе APK/AAB остаются неподписанными. Debug APK — отдельный тестовый артефакт.
 
-Текущая конфигурация: API 36, minSdk 26, versionCode 2, versionName 1.1.0. Инструкции: [docs/GOOGLE_PLAY_RELEASE_RU.md](docs/GOOGLE_PLAY_RELEASE_RU.md).
+Текущая конфигурация: API 36, minSdk 26, versionCode 3, versionName 1.2.0. Инструкции: [docs/GOOGLE_PLAY_RELEASE_RU.md](docs/GOOGLE_PLAY_RELEASE_RU.md).
 
 ### Windows EXE
 
@@ -123,7 +124,8 @@ Workflow: Actions → **SkyWatch — Build Windows EXE**. Артефакт **Sky
 - android/ — Kotlin WebView + WorkManager.
 - desktop/ — Tauri 2 Windows оболочка.
 - .github/workflows/validate-web.yml — синтаксис JavaScript/Service Worker, JSON, HTML ID, локальные ресурсы и совпадение docs/website.
-- .github/workflows/build-android-apk.yml — сборка APK и unsigned release AAB.
+- .github/workflows/build-android-apk.yml — debug APK, release APK и release AAB; условная подпись через защищённые Secrets.
+- .github/workflows/release-build-assets.yml — сборка и загрузка бинарных файлов в GitHub Release после публикации тега.
 - .github/workflows/build-windows-exe.yml — сборка Windows NSIS установщика.
 
 Любые изменения источников, условий передачи данных, уведомлений или разрешений должны сопровождаться обновлением политики конфиденциальности и описания Google Play.
