@@ -11,7 +11,7 @@
 - minSdk: **26** (Android 8.0)
 - Android Gradle Plugin: **8.9.2**
 - Gradle: **8.11.1**
-- CI создаёт debug APK для установки и отдельный **unsigned release AAB** для дальнейшего подписания.
+- CI создаёт debug APK, release APK и release AAB. Release APK/AAB подписываются, если доступны четыре защищённых GitHub Actions Secrets; в противном случае артефакт помечается `unsigned`.
 
 Google Play с 31 августа 2026 года требует, чтобы новые приложения и обновления целились в Android 16 / API 36 или выше. AGP 8.9.1 — минимальная версия для API 36, поэтому проект использует AGP 8.9.2 и Gradle 8.11.1.
 
@@ -25,7 +25,7 @@ Google Play с 31 августа 2026 года требует, чтобы нов
 
 ## Перед загрузкой в Play Console
 
-1. **Подписать AAB.** Артефакт **SkyWatch-release-AAB-unsigned** из GitHub Actions намеренно не подписан. Для загрузки в Play Console нужен корректно подписанный release App Bundle. Используйте Play App Signing и защищённый upload key. Не помещайте keystore, пароли или ключи подписи в публичный GitHub-репозиторий и не вставляйте секреты в исходники.
+1. **Проверить подпись AAB.** После сборки откройте `SIGNING_STATUS.txt` в артефакте `SkyWatch-release-Android`. Если там написано `SIGNED`, проверьте подпись и загрузите AAB в Play Console с учётом Play App Signing. Если написано `UNSIGNED`, для подписи нужно добавить в Settings → Secrets and variables → Actions четыре secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Base64 содержит ваш `.jks` keystore. Не публикуйте keystore, пароль или alias; не отправляйте их в чат и не сохраняйте их в исходниках. Если signing secrets не настроены, CI намеренно не подписывает release.
 2. **Проверить сборку на реальных устройствах.** Проверить запуск, WebView, карты, системную навигацию, уведомления, разрешения, восстановление после перезапуска, работу без сети и поведение при отключённом API. Отдельно проверить небольшие экраны, планшеты и разные версии Android.
 3. **Пройти Data safety.** Декларацию нужно заполнить по фактическому поведению текущей сборки и сторонних SDK/сервисов. API агрегатора получает выбранные коды регионов и стандартные сетевые метаданные; карта использует unpkg и OpenStreetMap; переход к внешнему маршруту передаёт координаты выбранного укрытия Google Maps. Не отмечайте «данные не передаются» без проверки всех полей формы.
 4. **Добавить страницу политики конфиденциальности.** URL: https://freeosintmaper.github.io/SkyWatch/privacy.html. Политика должна оставаться публично доступной и соответствовать именно той версии приложения, которую отправляете на проверку.
@@ -81,4 +81,4 @@ SkyWatch не является государственной или офици�
 - `v1.1.0` — интерактивная карта и обновлённая лента;
 - `v1.2.0` — звёздочки избранного, озвучивание и Wake Lock.
 
-После публикации релиза workflow `.github/workflows/release-build-assets.yml` собирает debug APK, unsigned AAB, Windows installer и SHA256SUMS.txt и прикрепляет файлы к GitHub Release. Сборка не подписывает AAB для Google Play.
+После публикации релиза workflow `.github/workflows/release-build-assets.yml` собирает debug APK, release APK, release AAB, Windows installer и SHA256SUMS.txt и прикрепляет файлы к GitHub Release. Release APK/AAB подписываются только если настроены защищённые secrets; иначе помечаются unsigned.
