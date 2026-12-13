@@ -34,22 +34,20 @@ class SkyWatchWidgetProvider : AppWidgetProvider() {
             val state = states.optString(code, "")
             state.isNotBlank() && state != "clear"
         }
-        val ageMs = if (apiUpdatedAt > 0L) System.currentTimeMillis() - apiUpdatedAt else Long.MAX_VALUE
-        val fresh = ageMs >= -5 * 60_000L && ageMs <= 5 * 60_000L
+        val snapshotTime = if (apiUpdatedAt > 0L) {
+            android.text.format.DateFormat.format("dd.MM HH:mm", apiUpdatedAt).toString()
+        } else {
+            "время неизвестно"
+        }
 
         val mainText = when {
             !enabled -> "Фоновый мониторинг выключен"
             regions.length() == 0 -> "Добавьте регионы в избранное"
-            apiUpdatedAt <= 0L -> "Ожидается первый ответ от источника"
-            !fresh -> "Нет свежего обновления"
-            activeCount > 0 -> "В ленте есть активные записи в $activeCount регионах"
-            else -> "В последнем снимке нет активных записей"
+            apiUpdatedAt <= 0L -> "Нет сохранённого снимка API"
+            activeCount > 0 -> "В сохранённом снимке есть активные отметки в $activeCount регионах"
+            else -> "В сохранённом снимке нет активных отметок"
         }
-        val ageText = when {
-            apiUpdatedAt <= 0L -> "Возраст данных неизвестен"
-            ageMs < 0L -> "Время источника отличается от времени устройства"
-            else -> "Обновление источника: ${ageMs / 60_000L} мин назад"
-        }
+        val ageText = "Снимок API: $snapshotTime"
         val footnote = if (regions.length() > 0) {
             "${regions.length()} избранных регионов · отсутствие записей не означает безопасность"
         } else {
