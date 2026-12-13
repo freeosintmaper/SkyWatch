@@ -1,0 +1,73 @@
+name: SkyWatch — Validate web app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/validate-web.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - ".github/workflows/validate-web.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check JavaScript syntax
+        run: node --check docs/app.js
+      - name: Validate JSON and HTML bindings
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, re
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          root = Path("docs")
+          for name in ("manifest.webmanifest", "data/events.json"):
+              json.loads((root / name).read_text(encoding="utf-8"))
+
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.local = []
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if "id" in attrs:
+                      self.ids.append(attrs["id"])
+                  for key in ("src", "href"):
+                      value = attrs.get(key, "")
+                      if value and not value.startswith(("https://", "http://", "mailto:", "tel:", "#", "data:")):
+                          self.local.append(value.split("?", 1)[0].split("#", 1)[0])
+
+          parser = Page()
+          parser.feed((root / "index.html").read_text(encoding="utf-8"))
+          duplicates = sorted({item for item in parser.ids if parser.ids.count(item) > 1})
+          if duplicates:
+              raise SystemExit(f"Duplicate HTML IDs: {duplicates}")
+
+          js = (root / "app.js").read_text(encoding="utf-8")
+          required = set(re.findall(r"getElementById\(['\"]([^'\"]+)['\"]\)", js))
+          missing = sorted(required - set(parser.ids))
+          if missing:
+              raise SystemExit(f"JavaScript refers to missing HTML IDs: {missing}")
+
+          missing_files = sorted(
+              path for path in parser.local
+              if not (root / path).exists() and path not in ("./", "")
+          )
+          if missing_files:
+              raise SystemExit(f"Missing local HTML assets: {missing_files}")
+
+          for name in ("app.js", "styles.css", "sw.js", "manifest.webmanifest"):
+              if not (root / name).is_file():
+                  raise SystemExit(f"Missing required file: {name}")
+          print(f"OK: {len(parser.ids)} unique IDs, {len(required)} JS bindings, {len(parser.local)} local asset references.")
+          PY
