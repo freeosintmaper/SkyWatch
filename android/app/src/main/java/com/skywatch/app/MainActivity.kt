@@ -81,6 +81,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestCode)
         } else {
+            AlertCheckWorker.runNow(this)
             webView.post { webView.evaluateJavascript("if(typeof updatePermissionState==='function')updatePermissionState()", null) }
         }
     }
@@ -106,6 +107,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == this.requestCode) {
+            if (hasNotificationPermission()) AlertCheckWorker.runNow(this)
             webView.post { webView.evaluateJavascript("if(typeof updatePermissionState==='function')updatePermissionState()", null) }
         }
     }
