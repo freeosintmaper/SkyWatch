@@ -14,7 +14,6 @@ class MonitoringTileService : TileService() {
         super.onClick()
         val enabled = !AlertCheckWorker.isMonitoringEnabled(this)
         AlertCheckWorker.setMonitoringEnabled(this, enabled)
-        if (enabled) AlertCheckWorker.runNow(this)
         updateTileState()
     }
 
@@ -23,10 +22,12 @@ class MonitoringTileService : TileService() {
         val enabled = AlertCheckWorker.isMonitoringEnabled(this)
         tile.state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "SkyWatch"
-        tile.contentDescription = if (enabled) {
-            "Фоновый мониторинг включён"
-        } else {
-            "Фоновый мониторинг выключен"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            tile.contentDescription = if (enabled) {
+                "Фоновый мониторинг включён"
+            } else {
+                "Фоновый мониторинг выключен"
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = if (enabled) "Мониторинг включён" else "Мониторинг выключен"
