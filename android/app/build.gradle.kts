@@ -1,3 +1,8 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
 val releaseKeystorePath = System.getenv("SKYWATCH_KEYSTORE_PATH")
 val releaseKeystorePassword = System.getenv("SKYWATCH_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("SKYWATCH_KEY_ALIAS")
@@ -5,11 +10,6 @@ val releaseKeyPassword = System.getenv("SKYWATCH_KEY_PASSWORD")
 val releaseSigningConfigured = listOf(
     releaseKeystorePath, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword
 ).all { !it.isNullOrBlank() }
-
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}
 
 android {
     namespace = "com.skywatch.app"
