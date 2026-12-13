@@ -40,7 +40,7 @@ let events = loadJSON(STORAGE.events, []);
 let favorites = loadJSON(STORAGE.favorites, []);
 let shelters = loadJSON(STORAGE.shelters, []);
 const storedSettings = loadJSON(STORAGE.settings, null);
-let settings = Object.assign({ favoritesOnly: false, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
+let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
 if (!storedSettings || storedSettings.feedUrl === './data/events.json') settings.feedUrl = DEFAULT_FEED_URL;
 let map = null;
 let currentFeedFilter = 'all';
