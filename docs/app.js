@@ -471,7 +471,7 @@ function setView(view) {
   const labels={overview:'ОБЗОР',events:'ЛЕНТА СОБЫТИЙ',regions:'РЕГИОНЫ',history:'ИСТОРИЯ',favorites:'ИЗБРАННОЕ',shelters:'УКРЫТИЯ',guides:'ПАМЯТКИ',report:'СООБЩИТЬ / 112',settings:'НАСТРОЙКИ'};
   document.getElementById('breadcrumbCurrent').textContent=labels[view]||'ОБЗОР';
   document.getElementById('sidebar').classList.remove('open');
-  if(view!=='shelters')stopShelterCompass();
+  if(view!=='shelters'){stopShelterCompass();shelterBearingTarget=null;updateShelterCompassUI(null);}
   if(view==='overview'){renderMap();requestAnimationFrame(()=>{if(map)map.invalidateSize({pan:false});});}
   if(view==='shelters')requestAnimationFrame(renderShelterMap);
 }
@@ -926,9 +926,10 @@ function updateShelterCompassUI(result) {
   const dist = result.distance < 1000
     ? Math.round(result.distance) + ' м'
     : (result.distance / 1000).toFixed(2).replace('.', ',') + ' км';
+  const accuracyLabel = Number.isFinite(result.accuracy) ? Math.round(result.accuracy) + ' м' : 'неизвестна';
   detail.textContent = 'По прямой: ' + dist + ' · азимут от севера: ' +
     Math.round(result.bearing) + '° (' + compassDirection(result.bearing) + '). ' +
-    'Точность геопозиции: около ' + Math.round(result.accuracy) + ' м. ' +
+    'Точность геопозиции: около ' + accuracyLabel + '. ' +
     (compassHeading === null
       ? 'Компас устройства недоступен: ориентируйтесь по азимуту от севера.'
       : 'Стрелка учитывает поворот телефона.');
@@ -993,7 +994,7 @@ async function startShelterCompass() {
     for (const shelter of shelters) {
       const measure = distanceAndBearing(origin.latitude, origin.longitude, shelter.lat, shelter.lng);
       if (!nearest || measure.distance < nearest.distance) {
-        nearest = { shelter, distance: measure.distance, bearing: measure.bearing, accuracy: origin.accuracy || 0 };
+        nearest = { shelter, distance: measure.distance, bearing: measure.bearing, accuracy: Number.isFinite(origin.accuracy) ? origin.accuracy : null };
       }
     }
     if (!nearest) throw new Error('В локальном списке нет корректных координат укрытий.');
@@ -1212,5 +1213,5 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('pagehide',()=>{if(wakeLockSentinel){wakeLockSentinel.release().catch(()=>{});wakeLockSentinel=null;}if('speechSynthesis' in window)window.speechSynthesis.cancel();});
-window.addEventListener('pagehide',()=>{stopShelterCompass();});
+window.addEventListener('pagehide',()=>{stopShelterCompass();shelterBearingTarget=null;});
 document.addEventListener('DOMContentLoaded',init);
