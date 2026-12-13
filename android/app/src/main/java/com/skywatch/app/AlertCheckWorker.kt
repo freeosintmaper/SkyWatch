@@ -86,7 +86,17 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
                         val oldState = previous.optString(code, "")
                         if (state != oldState) {
                             val regionName = REGION_NAMES[code] ?: code
-                            val source = if (item.optString("source") == "official") "Канал властей по данным агрегатора" else "Публичный ретранслятор"
+                            val relayNames = item.optJSONArray("by")?.let { relays ->
+                                (0 until relays.length()).map { relays.optString(it) }
+                                    .filter { it.isNotBlank() }.take(3).joinToString(", ")
+                            }.orEmpty()
+                            val source = if (item.optString("source") == "official") {
+                                "Канал властей по данным агрегатора"
+                            } else if (relayNames.isNotBlank()) {
+                                "Ретранслятор: $relayNames"
+                            } else {
+                                "Публичный ретранслятор"
+                            }
                             val label = listOf(
                                 if (uav) "опасность БПЛА" else "",
                                 if (missile) "ракетная опасность" else "",
