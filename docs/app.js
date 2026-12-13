@@ -723,6 +723,9 @@ function initEvents(){
   document.getElementById('jsonFile').addEventListener('change',e=>{if(e.target.files[0])importFile(e.target.files[0]);e.target.value='';});
   document.getElementById('downloadExample').addEventListener('click',downloadExample);
   document.getElementById('refreshBtn').addEventListener('click',refreshData);
+  const mapSuggestions=document.getElementById('mapRegionSuggestions');
+  if(mapSuggestions){REGIONS.forEach(region=>{const option=document.createElement('option');option.value=region.name;mapSuggestions.append(option);});}
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.map-panel.map-expanded'))toggleMapExpanded();});
   document.getElementById('mapGoToRegion').addEventListener('click',focusMapRegion);
   document.getElementById('mapRegionSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();focusMapRegion();}});
   document.getElementById('mapExpandBtn').addEventListener('click',toggleMapExpanded);
