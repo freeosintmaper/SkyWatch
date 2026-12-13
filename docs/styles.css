@@ -398,3 +398,7 @@ body.map-expanded-open{overflow:hidden}
   .content-view,.nav-item,.map-control-btn{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
 }
+
+
+.events-more,.history-more{display:block;margin:14px auto 4px;min-width:190px;height:40px;border-radius:11px}
+.events-more:hover,.history-more:hover{border-color:rgba(131,186,255,.55);background:rgba(35,68,101,.72)}
