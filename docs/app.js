@@ -40,7 +40,7 @@ let events = loadJSON(STORAGE.events, []);
 let favorites = loadJSON(STORAGE.favorites, []);
 let shelters = loadJSON(STORAGE.shelters, []);
 const storedSettings = loadJSON(STORAGE.settings, null);
-let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
+let settings = Object.assign({ favoritesOnly: false, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
 if (!storedSettings || storedSettings.feedUrl === './data/events.json') settings.feedUrl = DEFAULT_FEED_URL;
 let map = null;
 let currentFeedFilter = 'all';
@@ -76,9 +76,16 @@ function fmtDate(value, withSeconds = false) {
 function eventTypeLabel(type) { return ({uav:'Опасность БПЛА', missile:'Ракетная опасность', both:'Ракетная опасность и опасность БПЛА', air:'Авиационная опасность', cancelled:'Отбой / отмена', info:'Информационное сообщение'})[type] || 'Информационное сообщение'; }
 function trustLabel(trust) { return trust === 'official' ? 'КАНАЛ ВЛАСТЕЙ · ПО ДАННЫМ АГРЕГАТОРА' : 'РЕТРАНСЛЯТОР / НЕЗАВИСИМЫЙ АГРЕГАТОР'; }
 const LIVE_STATUS_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+function toDate(value) {
+  if (typeof value === 'number' || (typeof value === 'string' && /^\\d{10,13}$/.test(value.trim()))) {
+    const n = Number(value);
+    return new Date(n < 1e12 ? n * 1000 : n);
+  }
+  return new Date(value);
+}
 function isEventFresh(event) {
-  const age = Date.now() - new Date(event.publishedAt).getTime();
-  return Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= LIVE_STATUS_MAX_AGE_MS;
+  const age = Date.now() - toDate(event.publishedAt).getTime();
+  return event.stale !== true && Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= LIVE_STATUS_MAX_AGE_MS;
 }
 function statusLabel(status, event = null) {
   if (status === 'active' && event && !isEventFresh(event)) return 'УСТАРЕЛО';
@@ -125,7 +132,7 @@ function normalizeEvent(raw, index = 0) {
   const type = ['uav','missile','both','air','cancelled','info'].includes(raw.type) ? raw.type : 'info';
   const status = ['active','cancelled','info'].includes(raw.status) ? raw.status : (type === 'cancelled' ? 'cancelled' : 'active');
   const trust = raw.trust === 'official' ? 'official' : 'unconfirmed';
-  const date = new Date(raw.publishedAt || raw.published_at || raw.timestamp || Date.now());
+  const date = toDate(raw.publishedAt || raw.published_at || raw.timestamp || Date.now());
   if (!region || !source || !text || Number.isNaN(date.getTime())) throw new Error(`Запись ${index + 1}: нужны region, source, text и корректный publishedAt.`);
   if (region.length > 120 || source.length > 160) throw new Error(`Запись ${index + 1}: слишком длинное название региона или источника.`);
   return {
@@ -530,8 +537,13 @@ async function pollFeed(showToast=false) {
     saveAll();
     notifyForNewEvents(fresh);
     previousEventIds=new Set(events.map(e=>e.id));
-    const updatedAge = parsed.updated ? Date.now() - new Date(parsed.updated).getTime() : 0;
-    updateConnectionStatus(updatedAge > 5 * 60 * 1000 ? 'error' : (incoming.length ? 'connected' : 'empty'), updatedAge > 5 * 60 * 1000 ? 'Агрегатор давно не обновлял данные. Не считайте отсутствие новых записей подтверждением безопасности.' : '');
+    const parsedUpdated = parsed.updated ? toDate(parsed.updated).getTime() : NaN;
+    const updatedAge = Date.now() - parsedUpdated;
+    const feedFresh = Number.isFinite(parsedUpdated) && updatedAge >= -5 * 60 * 1000 && updatedAge <= 5 * 60 * 1000;
+    if (!feedFresh && parsed.active) {
+      events = events.map(e => e.origin === 'feed' ? {...e, stale:true} : e);
+    }
+    updateConnectionStatus(!feedFresh ? 'error' : (incoming.length ? 'connected' : 'empty'), !feedFresh ? 'Нет подтверждения свежести агрегатора. Текущий статус неизвестен; проверьте официальные каналы.' : '');
     renderAll();
     if(showToast)toast(`JSON-лента обновлена. Получено сообщений: ${incoming.length}`);
   } catch(err) {
@@ -655,7 +667,7 @@ function prepareReport() {
   ].filter(Boolean).join('\n');
   document.getElementById('reportPreview').textContent = message;
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(message).then(()=>toast('Текст скопирован. SkyWatch ничего не отправлял.'),()=>toast('Текст подготовлен. Скопируйте его вручную.'));
+    navigator.clipboard.writeText(message).then(()=>toast('Текст скопирован. Позвоните 112 сами; SkyWatch ничего не отправлял.'),()=>toast('Текст подготовлен. Позвоните 112 сами; SkyWatch ничего не отправлял.'));
   } else {
     toast('Текст подготовлен. SkyWatch ничего не отправлял.');
   }
