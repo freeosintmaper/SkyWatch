@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'skywatch-shell-v2';
+const CACHE_NAME = 'skywatch-shell-v3';
 const SHELL = [
   './',
   './index.html',
