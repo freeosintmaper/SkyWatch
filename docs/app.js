@@ -1039,6 +1039,8 @@ function stopShelterCompass() {
 }
 
 function renderShelters() {
+  const compassButton = document.getElementById('shelterCompassBtn');
+  if (compassButton) compassButton.disabled = shelters.length === 0;
   const host = document.getElementById('shelterList');
   if (!host) return;
   host.replaceChildren();
