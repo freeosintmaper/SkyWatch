@@ -377,6 +377,7 @@ function setView(view) {
   document.getElementById('breadcrumbCurrent').textContent=labels[view]||'ОБЗОР';
   document.getElementById('sidebar').classList.remove('open');
   if(view==='overview')renderMap();
+  if(view==='shelters')requestAnimationFrame(renderShelterMap);
 }
 function openImport(){document.getElementById('importError').textContent='';document.getElementById('importModal').hidden=false;}
 function closeImport(){document.getElementById('importModal').hidden=true;}
@@ -601,6 +602,42 @@ function initEvents(){
 function shelterStableId(name, lat, lng) {
   return `shelter-${String(name).toLowerCase().trim()}-${Number(lat).toFixed(5)}-${Number(lng).toFixed(5)}`;
 }
+let shelterMapInstance = null;
+let shelterLayer = null;
+function renderShelterMap() {
+  const host = document.getElementById('shelterMap');
+  if (!host) return;
+  if (!window.L) {
+    host.textContent = 'Картографическая библиотека или интернет недоступны. Сохранённый список укрытий остаётся ниже.';
+    return;
+  }
+  if (!shelters.length) {
+    host.textContent = 'Список укрытий ещё не импортирован.';
+    return;
+  }
+  if (!shelterMapInstance) {
+    shelterMapInstance = window.L.map(host, {scrollWheelZoom:false}).setView([55.75,37.62],5);
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom:19,
+      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
+    }).addTo(shelterMapInstance);
+  }
+  shelterMapInstance.invalidateSize();
+  if (shelterLayer) shelterLayer.remove();
+  const markers = shelters.map(item => {
+    const popup = document.createElement('div');
+    const title = createEl('strong','',item.name);
+    const address = createEl('p','',item.address || 'Адрес не указан');
+    const route = createEl('a','','Пеший маршрут ↗');
+    route.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.lat+','+item.lng)}&travelmode=walking`;
+    route.target = '_blank'; route.rel='noopener noreferrer'; route.referrerPolicy='no-referrer';
+    popup.append(title,address,route);
+    return window.L.marker([item.lat,item.lng]).bindPopup(popup);
+  });
+  shelterLayer = window.L.layerGroup(markers).addTo(shelterMapInstance);
+  if (markers.length === 1) shelterMapInstance.setView([shelters[0].lat,shelters[0].lng],15);
+  else shelterMapInstance.fitBounds(shelterLayer.getBounds().pad(0.14),{maxZoom:15});
+}
 function renderShelters() {
   const host = document.getElementById('shelterList');
   if (!host) return;
@@ -609,6 +646,8 @@ function renderShelters() {
     const empty = createEl('div','empty-state');
     empty.append(createEl('strong','','Список укрытий не загружен'), createEl('p','','Импортируйте только адреса из официального списка местных властей. Приложение не создаёт фиктивные точки.'));
     host.append(empty);
+    const mapHost=document.getElementById('shelterMap');
+    if(mapHost)mapHost.textContent='Список укрытий ещё не импортирован.';
     return;
   }
   shelters.forEach(item => {
@@ -620,6 +659,7 @@ function renderShelters() {
     link.target = '_blank'; link.rel = 'noopener noreferrer'; link.referrerPolicy = 'no-referrer';
     card.append(link); host.append(card);
   });
+  if(document.getElementById('view-shelters')?.classList.contains('active-view')) renderShelterMap();
 }
 function importShelterFile(file) {
   const reader = new FileReader();
