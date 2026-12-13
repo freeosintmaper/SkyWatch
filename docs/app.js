@@ -44,6 +44,10 @@ let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, voiceEn
 if (!storedSettings || storedSettings.feedUrl === './data/events.json') settings.feedUrl = DEFAULT_FEED_URL;
 let map = null;
 let wakeLockSentinel = null;
+let shelterBearingTarget = null;
+let compassHeading = null;
+let compassListener = null;
+let compassOrientationEvent = null;
 let regionMarkersLayer = null;
 const regionMarkerIndex = new Map();
 let currentFeedFilter = 'all';
@@ -467,6 +471,7 @@ function setView(view) {
   const labels={overview:'ОБЗОР',events:'ЛЕНТА СОБЫТИЙ',regions:'РЕГИОНЫ',history:'ИСТОРИЯ',favorites:'ИЗБРАННОЕ',shelters:'УКРЫТИЯ',guides:'ПАМЯТКИ',report:'СООБЩИТЬ / 112',settings:'НАСТРОЙКИ'};
   document.getElementById('breadcrumbCurrent').textContent=labels[view]||'ОБЗОР';
   document.getElementById('sidebar').classList.remove('open');
+  if(view!=='shelters')stopShelterCompass();
   if(view==='overview'){renderMap();requestAnimationFrame(()=>{if(map)map.invalidateSize({pan:false});});}
   if(view==='shelters')requestAnimationFrame(renderShelterMap);
 }
@@ -842,6 +847,7 @@ function initEvents(){
   document.getElementById('settingsExportBtn').addEventListener('click',exportAll);
   document.getElementById('clearBtn').addEventListener('click',()=>{if(confirm('Удалить все импортированные события на этом устройстве?')){events=[];previousEventIds.clear();saveAll();renderAll();toast('Локальные события удалены');}});
   document.getElementById('shelterImportBtn').addEventListener('click',()=>document.getElementById('shelterFile').click());
+  document.getElementById('shelterCompassBtn').addEventListener('click',startShelterCompass);
   document.getElementById('shelterFile').addEventListener('change',e=>{if(e.target.files[0])importShelterFile(e.target.files[0]);e.target.value='';});
   document.getElementById('prepareReport').addEventListener('click',prepareReport);
 }
@@ -884,11 +890,160 @@ function renderShelterMap() {
   if (markers.length === 1) shelterMapInstance.setView([shelters[0].lat,shelters[0].lng],15);
   else shelterMapInstance.fitBounds(shelterLayer.getBounds().pad(0.14),{maxZoom:15});
 }
+function distanceAndBearing(fromLat, fromLng, toLat, toLng) {
+  const rad = value => value * Math.PI / 180;
+  const lat1 = rad(fromLat), lat2 = rad(toLat);
+  const deltaLat = rad(toLat - fromLat), deltaLng = rad(toLng - fromLng);
+  const a = Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+  const distance = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+  const y = Math.sin(deltaLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLng);
+  const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  return { distance, bearing };
+}
+
+function compassDirection(degrees) {
+  return ['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'][Math.round(degrees / 45) % 8];
+}
+
+function updateShelterCompassUI(result) {
+  const panel = document.getElementById('shelterCompassResult');
+  const arrow = document.getElementById('shelterCompassArrow');
+  const name = document.getElementById('shelterCompassName');
+  const detail = document.getElementById('shelterCompassDetail');
+  const button = document.getElementById('shelterCompassBtn');
+  if (!panel || !arrow || !name || !detail) return;
+  if (!result) {
+    panel.hidden = true;
+    if (button) button.disabled = shelters.length === 0;
+    return;
+  }
+  panel.hidden = false;
+  if (button) button.disabled = false;
+  name.textContent = result.shelter.name;
+  const dist = result.distance < 1000
+    ? Math.round(result.distance) + ' м'
+    : (result.distance / 1000).toFixed(2).replace('.', ',') + ' км';
+  detail.textContent = 'По прямой: ' + dist + ' · азимут от севера: ' +
+    Math.round(result.bearing) + '° (' + compassDirection(result.bearing) + '). ' +
+    'Точность геопозиции: около ' + Math.round(result.accuracy) + ' м. ' +
+    (compassHeading === null
+      ? 'Компас устройства недоступен: ориентируйтесь по азимуту от севера.'
+      : 'Стрелка учитывает поворот телефона.');
+  arrow.style.transform = 'rotate(' + ((result.bearing - (compassHeading || 0) + 360) % 360) + 'deg)';
+  arrow.setAttribute('aria-label', 'Направление ' + Math.round(result.bearing) + ' градусов от севера');
+}
+
+function updateCompassArrow() {
+  const arrow = document.getElementById('shelterCompassArrow');
+  if (!arrow || !shelterBearingTarget) return;
+  const relative = (shelterBearingTarget.bearing - (compassHeading || 0) + 360) % 360;
+  arrow.style.transform = 'rotate(' + relative + 'deg)';
+  const detail = document.getElementById('shelterCompassDetail');
+  if (detail && compassHeading !== null) {
+    detail.textContent = detail.textContent.replace('Компас устройства недоступен: ориентируйтесь по азимуту от севера.', 'Компас устройства активен: стрелка поворачивается вместе с телефоном.');
+  }
+}
+
+function handleDeviceOrientation(event) {
+  let heading = null;
+  if (Number.isFinite(event.webkitCompassHeading)) {
+    heading = event.webkitCompassHeading;
+  } else if (event.absolute === true && Number.isFinite(event.alpha)) {
+    heading = (360 - event.alpha + 360) % 360;
+  }
+  if (heading === null) return;
+  compassHeading = heading;
+  updateCompassArrow();
+}
+
+async function startShelterCompass() {
+  const status = document.getElementById('shelterCompassStatus');
+  const button = document.getElementById('shelterCompassBtn');
+  if (!shelters.length) {
+    if (status) status.textContent = 'Сначала импортируйте официальный GeoJSON со списком укрытий.';
+    return;
+  }
+  if (!navigator.geolocation || !window.isSecureContext) {
+    if (status) status.textContent = 'Геопозиция недоступна. Откройте SkyWatch через HTTPS или используйте устройство с поддержкой геолокации.';
+    return;
+  }
+  if (button) button.disabled = true;
+  if (status) status.textContent = 'Запрашивается одноразовая геопозиция. Координаты останутся на этом устройстве.';
+  try {
+    if (window.DeviceOrientationEvent && typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+      const permission = await window.DeviceOrientationEvent.requestPermission();
+      if (permission !== 'granted') compassHeading = null;
+    }
+  } catch (_) {
+    compassHeading = null;
+  }
+  try {
+    const position = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true,
+        maximumAge: 60000,
+        timeout: 30000
+      });
+    });
+    const origin = position.coords;
+    let nearest = null;
+    for (const shelter of shelters) {
+      const measure = distanceAndBearing(origin.latitude, origin.longitude, shelter.lat, shelter.lng);
+      if (!nearest || measure.distance < nearest.distance) {
+        nearest = { shelter, distance: measure.distance, bearing: measure.bearing, accuracy: origin.accuracy || 0 };
+      }
+    }
+    if (!nearest) throw new Error('В локальном списке нет корректных координат укрытий.');
+    shelterBearingTarget = nearest;
+    updateShelterCompassUI(nearest);
+    if (status) status.textContent = 'Геопозиция использована только для локального расчёта. Ничего не отправлялось и не сохранялось.';
+    startCompassOrientation();
+  } catch (error) {
+    let message = 'Не удалось определить геопозицию.';
+    if (error && typeof error.code === 'number') {
+      if (error.code === 1) message = 'Доступ к геопозиции запрещён. Разрешите местоположение только при использовании SkyWatch.';
+      else if (error.code === 2) message = 'Устройство не смогло определить местоположение. На открытом месте GPS может работать лучше; интернет для спутникового GPS не обязателен.';
+      else if (error.code === 3) message = 'Истекло время ожидания геопозиции. Попробуйте ещё раз.';
+    } else if (error && error.message) {
+      message = safeText(error.message, 180);
+    }
+    if (status) status.textContent = message;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function startCompassOrientation() {
+  if (!('DeviceOrientationEvent' in window) || compassListener) {
+    if (!('DeviceOrientationEvent' in window)) {
+      const detail = document.getElementById('shelterCompassDetail');
+      if (detail) detail.textContent += ' Датчик компаса не поддерживается; направление указано относительно севера.';
+    }
+    return;
+  }
+  compassListener = handleDeviceOrientation;
+  compassOrientationEvent = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  window.addEventListener(compassOrientationEvent, compassListener, true);
+}
+
+function stopShelterCompass() {
+  if (compassListener && compassOrientationEvent) {
+    window.removeEventListener(compassOrientationEvent, compassListener, true);
+  }
+  compassListener = null;
+  compassOrientationEvent = null;
+  compassHeading = null;
+}
+
 function renderShelters() {
   const host = document.getElementById('shelterList');
   if (!host) return;
   host.replaceChildren();
   if (!shelters.length) {
+    updateShelterCompassUI(null);
     const empty = createEl('div','empty-state');
     empty.append(createEl('strong','','Список укрытий не загружен'), createEl('p','','Импортируйте только адреса из официального списка местных властей. Приложение не создаёт фиктивные точки.'));
     host.append(empty);
@@ -896,6 +1051,7 @@ function renderShelters() {
     if(mapHost)mapHost.textContent='Список укрытий ещё не импортирован.';
     return;
   }
+  updateShelterCompassUI(shelterBearingTarget);
   shelters.forEach(item => {
     const card = createEl('article','shelter-card');
     card.append(createEl('h3','',item.name),createEl('p','',item.address || 'Адрес не указан'));
@@ -1054,4 +1210,5 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('pagehide',()=>{if(wakeLockSentinel){wakeLockSentinel.release().catch(()=>{});wakeLockSentinel=null;}if('speechSynthesis' in window)window.speechSynthesis.cancel();});
+window.addEventListener('pagehide',()=>{stopShelterCompass();});
 document.addEventListener('DOMContentLoaded',init);
