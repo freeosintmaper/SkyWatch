@@ -54,21 +54,55 @@ jobs:
           cp -a docs/. android/app/src/main/assets/site/
           test -s android/app/src/main/assets/site/index.html
 
-      - name: Build APK and unsigned release App Bundle
+      - name: Configure optional release signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/skywatch-upload-key.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            test -s "$KEYSTORE_PATH"
+            {
+              echo "SKYWATCH_KEYSTORE_PATH=$KEYSTORE_PATH"
+              echo "SKYWATCH_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "SKYWATCH_KEY_ALIAS=$KEY_ALIAS"
+              echo "SKYWATCH_KEY_PASSWORD=$KEY_PASSWORD"
+              echo "SKYWATCH_RELEASE_SIGNING_CONFIGURED=true"
+            } >> "$GITHUB_ENV"
+          else
+            echo "SKYWATCH_RELEASE_SIGNING_CONFIGURED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build APK and release App Bundle
         working-directory: android
-        run: gradle --no-daemon --stacktrace :app:assembleDebug :app:bundleRelease
+        run: gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:bundleRelease
 
       - name: Verify APK and unsigned AAB; create SHA-256 checksums
         shell: bash
         run: |
           set -euo pipefail
           APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_APK_PATH="android/app/build/outputs/apk/release/app-release-unsigned.apk"
           AAB_PATH="android/app/build/outputs/bundle/release/app-release.aab"
           test -s "$APK_PATH"
+          test -s "$RELEASE_APK_PATH"
           test -s "$AAB_PATH"
           sha256sum "$APK_PATH" > "${APK_PATH}.sha256"
+          sha256sum "$RELEASE_APK_PATH" > "${RELEASE_APK_PATH}.sha256"
           sha256sum "$AAB_PATH" > "${AAB_PATH}.sha256"
-          ls -lh "$APK_PATH" "${APK_PATH}.sha256" "$AAB_PATH" "${AAB_PATH}.sha256"
+          if [[ "$SKYWATCH_RELEASE_SIGNING_CONFIGURED" == "true" ]]; then
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$RELEASE_APK_PATH"
+            jarsigner -verify "$AAB_PATH"
+            echo "SIGNED: release APK and AAB verified with the configured upload key." > android/app/build/outputs/SIGNING_STATUS.txt
+          else
+            echo "UNSIGNED: release APK and AAB need an upload key before store publication." > android/app/build/outputs/SIGNING_STATUS.txt
+          fi
+          ls -lh "$APK_PATH" "$RELEASE_APK_PATH" "$AAB_PATH"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -80,12 +114,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload unsigned release AAB
+      - name: Upload release APK and App Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: SkyWatch-release-AAB-unsigned
+          name: SkyWatch-release-Android
           path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk.sha256
             android/app/build/outputs/bundle/release/app-release.aab
             android/app/build/outputs/bundle/release/app-release.aab.sha256
+            android/app/build/outputs/SIGNING_STATUS.txt
           if-no-files-found: error
           retention-days: 14
