@@ -15,6 +15,8 @@
 3. build-windows-exe.yml — Windows NSIS installer на стандартном runner.
 4. release-build-assets.yml — сборка и прикрепление файлов к GitHub Release после публикации релиза.
 
+Android build может подписать release APK/AAB, если в GitHub Actions настроены защищённые Secrets. Без них сборка не пытается использовать тестовую подпись для production и помечает release outputs как unsigned.
+
 Workflow не создают платные облачные ресурсы. GitHub может менять квоты и условия hosted runners; бесплатность зависит от действующих тарифных правил и публичности репозитория. Не включайте платные runner'ы и не подключайте платный тариф.
 
 ## Источники и обновления
