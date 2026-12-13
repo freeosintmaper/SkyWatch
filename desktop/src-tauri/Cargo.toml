@@ -1,0 +1,12 @@
+[package]
+name = "skywatch"
+version = "1.0.0"
+description = "SkyWatch regional warning interface"
+authors = ["SkyWatch"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
