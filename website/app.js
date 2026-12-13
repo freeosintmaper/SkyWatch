@@ -40,9 +40,10 @@ let events = loadJSON(STORAGE.events, []);
 let favorites = loadJSON(STORAGE.favorites, []).filter(name => typeof name === 'string' && !!REGION_CODE_BY_NAME[name]);
 let shelters = loadJSON(STORAGE.shelters, []);
 const storedSettings = loadJSON(STORAGE.settings, null);
-let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
+let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, voiceEnabled: false, keepAwake: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
 if (!storedSettings || storedSettings.feedUrl === './data/events.json') settings.feedUrl = DEFAULT_FEED_URL;
 let map = null;
+let wakeLockSentinel = null;
 let regionMarkersLayer = null;
 const regionMarkerIndex = new Map();
 let currentFeedFilter = 'all';
@@ -255,14 +256,29 @@ function renderRegionGrid() {
 }
 function stateRank(state){return ({alert:0,unconfirmed:1,clear:2,stale:3,unknown:4})[state] ?? 5;}
 function renderFavorites() {
-  const manager = document.getElementById('favoriteManager'); manager.replaceChildren();
+  const manager = document.getElementById('favoriteManager');
+  manager.replaceChildren();
   const query = document.getElementById('favoriteSearch').value.trim().toLocaleLowerCase('ru');
-  REGIONS.filter(r => r.name.toLocaleLowerCase('ru').includes(query)).sort((a,b)=>a.name.localeCompare(b.name,'ru')).forEach(r => {
-    const label = createEl('label','favorite-option'); const input = document.createElement('input'); input.type='checkbox'; input.checked=favorites.includes(r.name);
-    const supported = !!REGION_CODE_BY_NAME[r.name]; input.disabled=!supported;
-    if (!supported) label.title='Текущий источник не предоставляет статус для этого региона';
-    input.addEventListener('change',()=>toggleFavorite(r.name)); label.append(input,createEl('span','',r.name)); manager.append(label);
-  });
+  REGIONS
+    .filter(region => region.name.toLocaleLowerCase('ru').includes(query))
+    .sort((a,b) => a.name.localeCompare(b.name,'ru'))
+    .forEach(region => {
+      const row = createEl('div','favorite-option');
+      const supported = !!REGION_CODE_BY_NAME[region.name];
+      const selected = favorites.includes(region.name);
+      const star = createEl('button',`favorite-star ${selected ? 'active' : ''}`,selected ? '★' : '☆');
+      star.type = 'button';
+      star.disabled = !supported;
+      star.setAttribute('aria-pressed',selected ? 'true' : 'false');
+      star.setAttribute('aria-label',(selected ? 'Убрать из избранного: ' : 'Добавить в избранное: ') + region.name);
+      star.title = supported
+        ? (selected ? 'Убрать из избранного' : 'Добавить в избранное')
+        : 'Текущий источник не предоставляет статус для этого региона';
+      star.addEventListener('click',() => toggleFavorite(region.name));
+      row.append(star,createEl('span','favorite-option-name',region.name));
+      if (!supported) row.append(createEl('small','favorite-option-note','Нет в источнике'));
+      manager.append(row);
+    });
 }
 function renderFavoritePreview() {
   const host = document.getElementById('favoritePreview'); host.replaceChildren();
@@ -469,6 +485,8 @@ function importFile(file) {
         if(parsed.settings && typeof parsed.settings==='object'){
           settings.favoritesOnly=Boolean(parsed.settings.favoritesOnly);
           settings.soundEnabled=Boolean(parsed.settings.soundEnabled);
+          settings.voiceEnabled=Boolean(parsed.settings.voiceEnabled);
+          settings.keepAwake=Boolean(parsed.settings.keepAwake);
           if(typeof parsed.settings.feedUrl==='string'){
             try{const u=new URL(parsed.settings.feedUrl,location.href);settings.feedUrl=['https:','http:'].includes(u.protocol)&&!(location.protocol==='https:'&&u.protocol!=='https:')?parsed.settings.feedUrl:'';}catch(_){settings.feedUrl='';}
           }
@@ -477,6 +495,10 @@ function importFile(file) {
       saveAll();syncNativeSubscriptions();closeImport();renderAll();
       document.getElementById('favoritesOnly').checked=!!settings.favoritesOnly;
       document.getElementById('soundEnabled').checked=!!settings.soundEnabled;
+      document.getElementById('voiceEnabled').checked=!!settings.voiceEnabled;
+      document.getElementById('keepAwake').checked=!!settings.keepAwake;
+      updateVoiceState(settings.voiceEnabled?'Озвучивание включено':'Озвучивание выключено');
+      syncWakeLock();
       document.getElementById('feedUrlInput').value=settings.feedUrl||'';
       if(feedTimer)clearTimeout(feedTimer);feedTimer=null;closeLiveStream();if(settings.feedUrl){pollFeed(false);startFeedPolling();}
       toast(`Импортировано сообщений: ${incoming.length}`);notifyForNewEvents(incoming);
@@ -522,10 +544,12 @@ async function requestNotifications(){
 }
 function notifyForNewEvents(incoming){
   const fresh=incoming.filter(e=>!previousEventIds.has(e.id));
+  const announce=[];
   fresh.forEach(e=>{
     previousEventIds.add(e.id);
     if(settings.favoritesOnly&&!favorites.includes(e.region))return;
     if(e.status!=='active' || !isEventFresh(e))return;
+    announce.push(e);
     const title=`SkyWatch · ${e.region}`;
     const body=`${e.trust==='official'?'Источник помечен как официальный':'Источник не подтверждён'}: ${eventTypeLabel(e.type)}. ${e.text.slice(0,110)}`;
     try{
@@ -534,6 +558,57 @@ function notifyForNewEvents(incoming){
     }catch(_){}
     if(settings.soundEnabled)playTone();
   });
+  speakNewEvents(announce);
+}
+function speakNewEvents(items){
+  if(!settings.voiceEnabled || !items.length || document.hidden) return;
+  if(!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance === 'undefined') {
+    updateVoiceState('Озвучивание не поддерживается этим устройством');
+    return;
+  }
+  const lines=items.slice(0,3).map(item=>item.region+': '+eventTypeLabel(item.type));
+  const extra=items.length>3 ? '. И ещё '+(items.length-3)+' новых сообщений.' : '';
+  try{
+    window.speechSynthesis.cancel();
+    const utterance=new SpeechSynthesisUtterance('SkyWatch. Новые сообщения. '+lines.join('. ')+extra+'. Проверьте официальные оповещения.');
+    utterance.lang='ru-RU';
+    utterance.rate=1;
+    utterance.pitch=1;
+    utterance.onend=()=>updateVoiceState('Озвучивание включено');
+    utterance.onerror=()=>updateVoiceState('Озвучивание недоступно или запрещено системой');
+    window.speechSynthesis.speak(utterance);
+  }catch(_){updateVoiceState('Озвучивание недоступно');}
+}
+function updateVoiceState(message){
+  const node=document.getElementById('voiceState');
+  if(node)node.textContent=message;
+}
+async function setWakeLock(enabled){
+  settings.keepAwake=!!enabled;
+  saveAll();
+  const box=document.getElementById('keepAwake');
+  if(box)box.checked=settings.keepAwake;
+  await syncWakeLock();
+}
+async function syncWakeLock(){
+  const state=document.getElementById('wakeLockState');
+  if(!settings.keepAwake || document.hidden){
+    if(wakeLockSentinel){try{await wakeLockSentinel.release();}catch(_){}wakeLockSentinel=null;}
+    if(state)state.textContent=settings.keepAwake?'Пауза, пока приложение не на экране':'Экран гаснет по настройкам устройства';
+    return;
+  }
+  if(!navigator.wakeLock || typeof navigator.wakeLock.request!=='function'){
+    if(state)state.textContent='Удержание экрана не поддерживается этим устройством';
+    return;
+  }
+  try{
+    if(wakeLockSentinel && !wakeLockSentinel.released)return;
+    wakeLockSentinel=await navigator.wakeLock.request('screen');
+    wakeLockSentinel.addEventListener('release',()=>{wakeLockSentinel=null;if(state&&settings.keepAwake)state.textContent='Экранное удержание остановлено системой';});
+    if(state)state.textContent='Экран остаётся включённым, пока приложение активно';
+  }catch(_){
+    if(state)state.textContent='Устройство не разрешило удерживать экран';
+  }
 }
 function playTone(){try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;const ctx=new Ctx();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.value=740;gain.gain.value=.035;osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.16);osc.onended=()=>ctx.close();}catch(_){}}
 function updateConnectionStatus(state, detail='') {
@@ -754,10 +829,15 @@ function initEvents(){
   document.getElementById('favoriteSearch').addEventListener('input',renderFavorites);
   document.getElementById('favoritesOnly').checked=!!settings.favoritesOnly;
   document.getElementById('soundEnabled').checked=!!settings.soundEnabled;
+  document.getElementById('voiceEnabled').checked=!!settings.voiceEnabled;
+  document.getElementById('keepAwake').checked=!!settings.keepAwake;
+  updateVoiceState(settings.voiceEnabled?'Озвучивание включено':'Озвучивание выключено');
   document.getElementById('feedUrlInput').value=settings.feedUrl||'';
   document.getElementById('saveFeedUrl').addEventListener('click',configureFeed);
   document.getElementById('favoritesOnly').addEventListener('change',e=>{settings.favoritesOnly=e.target.checked;saveAll();});
   document.getElementById('soundEnabled').addEventListener('change',e=>{settings.soundEnabled=e.target.checked;saveAll();});
+  document.getElementById('voiceEnabled').addEventListener('change',e=>{settings.voiceEnabled=!!e.target.checked;saveAll();updateVoiceState(settings.voiceEnabled?'Озвучивание включено':'Озвучивание выключено');if(!settings.voiceEnabled&&'speechSynthesis' in window)window.speechSynthesis.cancel();});
+  document.getElementById('keepAwake').addEventListener('change',e=>{setWakeLock(e.target.checked);});
   document.getElementById('exportBtn').addEventListener('click',exportAll);
   document.getElementById('settingsExportBtn').addEventListener('click',exportAll);
   document.getElementById('clearBtn').addEventListener('click',()=>{if(confirm('Удалить все импортированные события на этом устройстве?')){events=[];previousEventIds.clear();saveAll();renderAll();toast('Локальные события удалены');}});
@@ -888,7 +968,7 @@ function registerPWA() {
 function exportAll(){downloadJSON('skywatch-export.json',{version:1,exportedAt:new Date().toISOString(),events,favorites,settings,shelters});}
 function init(){
   document.getElementById('currentDate').textContent=new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'2-digit',month:'long',year:'numeric'}).format(new Date());
-  initEvents();updatePermissionState();syncNativeSubscriptions();registerPWA();updateConnectionStatus(settings.feedUrl?'checking':'disconnected');renderAll();
+  initEvents();updatePermissionState();syncNativeSubscriptions();registerPWA();updateConnectionStatus(settings.feedUrl?'checking':'disconnected');renderAll();syncWakeLock();
   if(settings.feedUrl){pollFeed(false);startFeedPolling();}
 }
 function closeLiveStream() {
@@ -963,9 +1043,15 @@ document.addEventListener('visibilitychange', () => {
     if (feedTimer) clearTimeout(feedTimer);
     feedTimer = null;
     closeLiveStream();
-  } else if (settings.feedUrl) {
-    pollFeed(false);
-    startFeedPolling();
+    syncWakeLock();
+    if('speechSynthesis' in window)window.speechSynthesis.cancel();
+  } else {
+    if (settings.feedUrl) {
+      pollFeed(false);
+      startFeedPolling();
+    }
+    syncWakeLock();
   }
 });
+window.addEventListener('pagehide',()=>{if(wakeLockSentinel){wakeLockSentinel.release().catch(()=>{});wakeLockSentinel=null;}if('speechSynthesis' in window)window.speechSynthesis.cancel();});
 document.addEventListener('DOMContentLoaded',init);
