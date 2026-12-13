@@ -202,8 +202,17 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
                 .setConstraints(constraints)
                 .build()
             workManager.enqueueUniquePeriodicWork(PERIODIC_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, periodic)
+            runNow(context)
+        }
+
+        fun runNow(context: Context) {
+            val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_REGIONS, "[]") ?: "[]"
+            val array = runCatching { JSONArray(saved) }.getOrElse { JSONArray() }
+            if (array.length() == 0) return
+            val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             val immediate = OneTimeWorkRequestBuilder<AlertCheckWorker>().setConstraints(constraints).build()
-            workManager.enqueue(immediate)
+            WorkManager.getInstance(context).enqueue(immediate)
         }
 
         fun ensureScheduled(context: Context) {
