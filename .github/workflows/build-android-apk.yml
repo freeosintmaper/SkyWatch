@@ -2,6 +2,12 @@ name: SkyWatch — Build Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "android/**"
+      - ".github/workflows/build-android-apk.yml"
 
 permissions:
   contents: read
@@ -69,4 +75,4 @@ jobs:
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
