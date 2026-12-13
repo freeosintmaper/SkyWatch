@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit
 class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_MONITORING_ENABLED, true)) return Result.success()
         val monitored = runCatching { JSONArray(prefs.getString(KEY_REGIONS, "[]") ?: "[]") }.getOrNull()
             ?: return Result.failure()
         if (monitored.length() == 0) return Result.success()
@@ -179,6 +180,7 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
     companion object {
         const val PREFS_NAME = "skywatch_alert_preferences"
         const val KEY_REGIONS = "monitored_regions"
+        const val KEY_MONITORING_ENABLED = "monitoring_enabled"
         private const val KEY_STATES = "last_alert_states"
         private const val FEED_URL = "https://api.errata.page/api/alerts/?series=0"
 
@@ -218,7 +220,9 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putString(KEY_REGIONS, array.toString()).apply()
             val workManager = WorkManager.getInstance(context)
-            if (array.length() == 0) {
+            val enabled = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_MONITORING_ENABLED, true)
+            if (array.length() == 0 || !enabled) {
                 workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
                 return
             }
@@ -231,6 +235,7 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
         }
 
         fun runNow(context: Context) {
+            if (!isMonitoringEnabled(context)) return
             val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_REGIONS, "[]") ?: "[]"
             val array = runCatching { JSONArray(saved) }.getOrElse { JSONArray() }
@@ -238,6 +243,18 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
             val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             val immediate = OneTimeWorkRequestBuilder<AlertCheckWorker>().setConstraints(constraints).build()
             WorkManager.getInstance(context).enqueue(immediate)
+        }
+
+        fun isMonitoringEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_MONITORING_ENABLED, true)
+
+        fun setMonitoringEnabled(context: Context, enabled: Boolean) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(KEY_MONITORING_ENABLED, enabled).apply()
+            val saved = prefs.getString(KEY_REGIONS, "[]") ?: "[]"
+            if (enabled) saveRegions(context, saved)
+            else WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK_NAME)
         }
 
         fun ensureScheduled(context: Context) {
