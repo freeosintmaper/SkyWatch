@@ -43,6 +43,34 @@ jobs:
             }
           }
 
+      - name: Generate Windows icon resource
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class SkyWatchNativeMethods {
+            [DllImport("user32.dll", SetLastError = true)]
+            public static extern bool DestroyIcon(IntPtr handle);
+          }
+          "@
+          $sourcePath = (Resolve-Path "docs/assets/icon-512.png").Path
+          $source = [System.Drawing.Image]::FromFile($sourcePath)
+          $bitmap = New-Object System.Drawing.Bitmap($source, 256, 256)
+          $handle = [IntPtr]::Zero
+          try {
+            $handle = $bitmap.GetHicon()
+            $icon = [System.Drawing.Icon]::FromHandle($handle)
+            New-Item -ItemType Directory -Force "desktop/src-tauri/icons" | Out-Null
+            $stream = [System.IO.File]::Create("desktop/src-tauri/icons/icon.ico")
+            try { $icon.Save($stream) } finally { $stream.Dispose(); $icon.Dispose() }
+          } finally {
+            if ($handle -ne [IntPtr]::Zero) { [void][SkyWatchNativeMethods]::DestroyIcon($handle) }
+            $bitmap.Dispose()
+            $source.Dispose()
+          }
+
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm install
