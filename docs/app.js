@@ -3,20 +3,45 @@
 const STORAGE = {
   events: 'skywatch.events.v1',
   favorites: 'skywatch.favorites.v1',
-  settings: 'skywatch.settings.v1'
+  settings: 'skywatch.settings.v1',
+  shelters: 'skywatch.shelters.v1'
 };
+const DEFAULT_FEED_URL = 'https://api.errata.page/api/alerts/?series=0';
 
 // Координаты ниже — только ориентиры административных центров для подписи региона.
 // Они никогда не обозначают место обнаружения, запуска или движения объекта.
 const REGIONS = [
-  ['Адыгея',44.61,40.10],['Алтайский край',53.35,83.76],['Амурская область',50.29,127.53],['Архангельская область',64.54,40.52],['Астраханская область',46.35,48.04],['Башкортостан',54.74,55.97],['Белгородская область',50.60,36.59],['Брянская область',53.24,34.36],['Бурятия',51.83,107.58],['Владимирская область',56.13,40.41],['Волгоградская область',48.71,44.51],['Вологодская область',59.22,39.89],['Воронежская область',51.66,39.20],['Дагестан',42.98,47.50],['Еврейская автономная область',48.79,132.92],['Забайкальский край',52.03,113.50],['Ивановская область',56.99,40.97],['Ингушетия',43.17,44.81],['Иркутская область',52.29,104.28],['Кабардино-Балкария',43.48,43.61],['Калининградская область',54.71,20.51],['Калмыкия',46.31,44.27],['Калужская область',54.51,36.26],['Камчатский край',53.04,158.65],['Карачаево-Черкесия',44.22,42.05],['Карелия',61.79,34.36],['Кемеровская область',55.35,86.09],['Кировская область',58.60,49.67],['Коми',61.67,50.84],['Костромская область',57.77,40.93],['Краснодарский край',45.04,38.98],['Красноярский край',56.01,92.87],['Крым',44.95,34.10],['Курганская область',55.45,65.34],['Курская область',51.73,36.19],['Ленинградская область',59.95,30.30],['Липецкая область',52.61,39.59],['Магаданская область',59.56,150.80],['Марий Эл',56.63,47.89],['Мордовия',54.18,45.18],['Москва',55.75,37.62],['Московская область',55.75,37.62],['Мурманская область',68.97,33.08],['Ненецкий автономный округ',67.64,53.01],['Нижегородская область',56.32,44.00],['Новгородская область',58.52,31.27],['Новосибирская область',55.03,82.92],['Омская область',54.99,73.37],['Оренбургская область',51.77,55.10],['Орловская область',52.97,36.06],['Пензенская область',53.20,45.00],['Пермский край',58.01,56.23],['Приморский край',43.12,131.89],['Псковская область',57.82,28.33],['Ростовская область',47.22,39.72],['Рязанская область',54.63,39.74],['Самарская область',53.20,50.10],['Санкт-Петербург',59.93,30.31],['Саратовская область',51.53,46.03],['Саха (Якутия)',62.03,129.73],['Сахалинская область',46.96,142.74],['Свердловская область',56.84,60.61],['Северная Осетия — Алания',43.02,44.68],['Смоленская область',54.78,32.05],['Ставропольский край',45.04,41.97],['Тамбовская область',52.72,41.45],['Татарстан',55.79,49.12],['Тверская область',56.86,35.91],['Томская область',56.50,84.97],['Тульская область',54.19,37.62],['Тыва',51.72,94.45],['Тюменская область',57.15,65.53],['Удмуртия',56.85,53.20],['Ульяновская область',54.31,48.37],['Хабаровский край',48.48,135.08],['Хакасия',53.72,91.44],['Ханты-Мансийский автономный округ',61.00,69.02],['Челябинская область',55.16,61.40],['Чечня',43.32,45.69],['Чувашия',56.14,47.25],['Чукотский автономный округ',64.73,177.51],['Ямало-Ненецкий автономный округ',66.09,76.68],['Ярославская область',57.63,39.87],
+  ['Адыгея',44.61,40.10],['Алтайский край',53.35,83.76],['Республика Алтай',51.96,85.96],['Амурская область',50.29,127.53],['Архангельская область',64.54,40.52],['Астраханская область',46.35,48.04],['Башкортостан',54.74,55.97],['Белгородская область',50.60,36.59],['Брянская область',53.24,34.36],['Бурятия',51.83,107.58],['Владимирская область',56.13,40.41],['Волгоградская область',48.71,44.51],['Вологодская область',59.22,39.89],['Воронежская область',51.66,39.20],['Дагестан',42.98,47.50],['Еврейская автономная область',48.79,132.92],['Забайкальский край',52.03,113.50],['Ивановская область',56.99,40.97],['Ингушетия',43.17,44.81],['Иркутская область',52.29,104.28],['Кабардино-Балкария',43.48,43.61],['Калининградская область',54.71,20.51],['Калмыкия',46.31,44.27],['Калужская область',54.51,36.26],['Камчатский край',53.04,158.65],['Карачаево-Черкесия',44.22,42.05],['Карелия',61.79,34.36],['Кемеровская область',55.35,86.09],['Кировская область',58.60,49.67],['Коми',61.67,50.84],['Костромская область',57.77,40.93],['Краснодарский край',45.04,38.98],['Красноярский край',56.01,92.87],['Крым',44.95,34.10],['Курганская область',55.45,65.34],['Курская область',51.73,36.19],['Ленинградская область',59.95,30.30],['Липецкая область',52.61,39.59],['Магаданская область',59.56,150.80],['Марий Эл',56.63,47.89],['Мордовия',54.18,45.18],['Москва',55.75,37.62],['Московская область',55.75,37.62],['Мурманская область',68.97,33.08],['Ненецкий автономный округ',67.64,53.01],['Нижегородская область',56.32,44.00],['Новгородская область',58.52,31.27],['Новосибирская область',55.03,82.92],['Омская область',54.99,73.37],['Оренбургская область',51.77,55.10],['Орловская область',52.97,36.06],['Пензенская область',53.20,45.00],['Пермский край',58.01,56.23],['Приморский край',43.12,131.89],['Псковская область',57.82,28.33],['Ростовская область',47.22,39.72],['Рязанская область',54.63,39.74],['Самарская область',53.20,50.10],['Санкт-Петербург',59.93,30.31],['Саратовская область',51.53,46.03],['Саха (Якутия)',62.03,129.73],['Сахалинская область',46.96,142.74],['Свердловская область',56.84,60.61],['Северная Осетия — Алания',43.02,44.68],['Смоленская область',54.78,32.05],['Ставропольский край',45.04,41.97],['Тамбовская область',52.72,41.45],['Татарстан',55.79,49.12],['Тверская область',56.86,35.91],['Томская область',56.50,84.97],['Тульская область',54.19,37.62],['Тыва',51.72,94.45],['Тюменская область',57.15,65.53],['Удмуртия',56.85,53.20],['Ульяновская область',54.31,48.37],['Хабаровский край',48.48,135.08],['Хакасия',53.72,91.44],['Ханты-Мансийский автономный округ',61.00,69.02],['Челябинская область',55.16,61.40],['Чечня',43.32,45.69],['Чувашия',56.14,47.25],['Чукотский автономный округ',64.73,177.51],['Ямало-Ненецкий автономный округ',66.09,76.68],['Ярославская область',57.63,39.87],
   ['Донецк (территория с особым статусом)',48.00,37.80],['Луганск (территория с особым статусом)',48.57,39.31],['Запорожская область (территория с особым статусом)',47.84,35.14],['Херсонская область (территория с особым статусом)',46.64,32.62]
 ].map(([name, lat, lng]) => ({ name, lat, lng }));
 
+const REGION_NAMES_BY_CODE = {
+  'RU-AD':'Адыгея','RU-ALT':'Алтайский край','RU-AMU':'Амурская область','RU-ARK':'Архангельская область','RU-AST':'Астраханская область',
+  'RU-BEL':'Белгородская область','RU-BRY':'Брянская область','RU-BU':'Бурятия','RU-VLA':'Владимирская область','RU-VGG':'Волгоградская область',
+  'RU-VLG':'Вологодская область','RU-VOR':'Воронежская область','RU-DA':'Дагестан','RU-YEV':'Еврейская автономная область','RU-ZAB':'Забайкальский край',
+  'RU-IVA':'Ивановская область','RU-IN':'Ингушетия','RU-IRK':'Иркутская область','RU-KB':'Кабардино-Балкария','RU-KGD':'Калининградская область',
+  'RU-KL':'Калмыкия','RU-KLU':'Калужская область','RU-KAM':'Камчатский край','RU-KC':'Карачаево-Черкесия','RU-KR':'Карелия',
+  'RU-KEM':'Кемеровская область','RU-KIR':'Кировская область','RU-KO':'Коми','RU-KOS':'Костромская область','RU-KDA':'Краснодарский край',
+  'RU-KYA':'Красноярский край','UA-43':'Крым','RU-KGN':'Курганская область','RU-KRS':'Курская область','RU-LEN':'Ленинградская область',
+  'RU-LIP':'Липецкая область','RU-MAG':'Магаданская область','RU-ME':'Марий Эл','RU-MO':'Мордовия','RU-MOS':'Москва',
+  'RU-MOW':'Московская область','RU-MUR':'Мурманская область','RU-NEN':'Ненецкий автономный округ','RU-NIZ':'Нижегородская область','RU-NGR':'Новгородская область',
+  'RU-NVS':'Новосибирская область','RU-OMS':'Омская область','RU-ORE':'Оренбургская область','RU-ORL':'Орловская область','RU-PNZ':'Пензенская область',
+  'RU-PER':'Пермский край','RU-PRI':'Приморский край','RU-PSK':'Псковская область','RU-AL':'Республика Алтай','RU-BA':'Башкортостан',
+  'RU-ROS':'Ростовская область','RU-RYA':'Рязанская область','RU-SAM':'Самарская область','RU-SPE':'Санкт-Петербург','RU-SAR':'Саратовская область',
+  'RU-SAK':'Сахалинская область','RU-SVE':'Свердловская область','UA-40':'Севастополь','RU-SMO':'Смоленская область','RU-STA':'Ставропольский край',
+  'RU-TAM':'Тамбовская область','RU-TA':'Татарстан','RU-TVE':'Тверская область','RU-TOM':'Томская область','RU-TUL':'Тульская область',
+  'RU-TY':'Тыва','RU-TYU':'Тюменская область','RU-UD':'Удмуртия','RU-ULY':'Ульяновская область','RU-KHA':'Хабаровский край',
+  'RU-KK':'Хакасия','RU-KHM':'Ханты-Мансийский автономный округ','RU-CHE':'Челябинская область','RU-CE':'Чечня','RU-CU':'Чувашия',
+  'RU-CHU':'Чукотский автономный округ','RU-SA':'Саха (Якутия)','RU-YAN':'Ямало-Ненецкий автономный округ','RU-YAR':'Ярославская область'
+};
+const REGION_CODE_BY_NAME = Object.fromEntries(Object.entries(REGION_NAMES_BY_CODE).map(([code, name]) => [name, code]));
+
 let events = loadJSON(STORAGE.events, []);
 let favorites = loadJSON(STORAGE.favorites, []);
+let shelters = loadJSON(STORAGE.shelters, []);
 const storedSettings = loadJSON(STORAGE.settings, null);
-let settings = Object.assign({ favoritesOnly: false, soundEnabled: false, feedUrl: './data/events.json' }, storedSettings || {});
+let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
+if (!storedSettings || storedSettings.feedUrl === './data/events.json') settings.feedUrl = DEFAULT_FEED_URL;
 let map = null;
 let currentFeedFilter = 'all';
 let previousEventIds = new Set(events.map(e => e.id));
@@ -31,6 +56,16 @@ function saveAll() {
   localStorage.setItem(STORAGE.events, JSON.stringify(events));
   localStorage.setItem(STORAGE.favorites, JSON.stringify(favorites));
   localStorage.setItem(STORAGE.settings, JSON.stringify(settings));
+  localStorage.setItem(STORAGE.shelters, JSON.stringify(shelters));
+  syncNativeSubscriptions();
+}
+function syncNativeSubscriptions() {
+  try {
+    if (window.SkyWatchNative && typeof window.SkyWatchNative.setMonitoredRegions === 'function') {
+      const codes = favorites.map(name => REGION_CODE_BY_NAME[name]).filter(Boolean);
+      window.SkyWatchNative.setMonitoredRegions(JSON.stringify([...new Set(codes)]));
+    }
+  } catch (_) {}
 }
 function safeText(value, max = 1200) { return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').slice(0, max); }
 function fmtDate(value, withSeconds = false) {
@@ -38,8 +73,8 @@ function fmtDate(value, withSeconds = false) {
   if (Number.isNaN(date.getTime())) return 'Время неизвестно';
   return new Intl.DateTimeFormat('ru-RU', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', ...(withSeconds ? {second:'2-digit'} : {}) }).format(date);
 }
-function eventTypeLabel(type) { return ({uav:'Опасность БПЛА', missile:'Ракетная опасность', air:'Авиационная опасность', cancelled:'Отбой / отмена', info:'Информационное сообщение'})[type] || 'Информационное сообщение'; }
-function trustLabel(trust) { return trust === 'official' ? 'ЗАЯВЛЕНО ОФИЦИАЛЬНЫМ' : 'НЕ ПОДТВЕРЖДЕНО'; }
+function eventTypeLabel(type) { return ({uav:'Опасность БПЛА', missile:'Ракетная опасность', both:'Ракетная опасность и опасность БПЛА', air:'Авиационная опасность', cancelled:'Отбой / отмена', info:'Информационное сообщение'})[type] || 'Информационное сообщение'; }
+function trustLabel(trust) { return trust === 'official' ? 'КАНАЛ ВЛАСТЕЙ · ПО ДАННЫМ АГРЕГАТОРА' : 'РЕТРАНСЛЯТОР / НЕЗАВИСИМЫЙ АГРЕГАТОР'; }
 const LIVE_STATUS_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 function isEventFresh(event) {
   const age = Date.now() - new Date(event.publishedAt).getTime();
@@ -57,8 +92,8 @@ function latestRegionEvent(regionName) {
 function regionState(regionName) {
   const entry = latestRegionEvent(regionName);
   if (!entry) return { state:'unknown', text:'Нет сведений', event:null };
-  if (!isEventFresh(entry)) return { state:'stale', text:'Данные устарели: последнее сообщение старше 6 часов', event:entry };
-  if (entry.status === 'cancelled') return { state:'clear', text:'Последнее сообщение — отбой', event:entry };
+  if (entry.stale || !isEventFresh(entry)) return { state:'stale', text:'Нет свежего обновления. Уточните по официальным каналам', event:entry };
+  if (entry.status === 'cancelled') return { state:'clear', text:'В агрегаторе опубликован отбой', event:entry };
   if (entry.status === 'active') return { state: entry.trust === 'official' ? 'alert' : 'unconfirmed', text: entry.trust === 'official' ? 'Источник помечен как официальный' : 'Есть неподтверждённое сообщение', event:entry };
   return { state:'unknown', text:'Информационное сообщение', event:entry };
 }
@@ -87,7 +122,7 @@ function normalizeEvent(raw, index = 0) {
   const region = safeText(raw.region, 120).trim();
   const source = safeText(raw.source, 160).trim();
   const text = safeText(raw.text || raw.message, 1200).trim();
-  const type = ['uav','missile','air','cancelled','info'].includes(raw.type) ? raw.type : 'info';
+  const type = ['uav','missile','both','air','cancelled','info'].includes(raw.type) ? raw.type : 'info';
   const status = ['active','cancelled','info'].includes(raw.status) ? raw.status : (type === 'cancelled' ? 'cancelled' : 'active');
   const trust = raw.trust === 'official' ? 'official' : 'unconfirmed';
   const date = new Date(raw.publishedAt || raw.published_at || raw.timestamp || Date.now());
@@ -99,6 +134,7 @@ function normalizeEvent(raw, index = 0) {
     publishedAt: date.toISOString(),
     updatedAt: new Date(raw.updatedAt || raw.updated_at || date).toISOString(),
     url: safeUrl(raw.url || raw.link || ''),
+    stale: raw.stale === true,
     origin: raw.origin === 'feed' ? 'feed' : 'manual'
   };
 }
@@ -326,11 +362,11 @@ function renderMap() {
   mapHost.append(info);
 }
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function renderAll() { renderMetrics();renderRecentFeed();renderAllEvents();renderRegionGrid();renderFavorites();renderFavoritePreview();renderHistory();renderMap(); }
+function renderAll() { renderMetrics();renderRecentFeed();renderAllEvents();renderRegionGrid();renderFavorites();renderFavoritePreview();renderHistory();renderMap();renderShelters(); }
 function setView(view) {
   document.querySelectorAll('.content-view').forEach(el=>el.classList.toggle('active-view',el.id===`view-${view}`));
   document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
-  const labels={overview:'ОБЗОР',events:'ЛЕНТА СОБЫТИЙ',regions:'РЕГИОНЫ',history:'ИСТОРИЯ',favorites:'ИЗБРАННОЕ',settings:'НАСТРОЙКИ'};
+  const labels={overview:'ОБЗОР',events:'ЛЕНТА СОБЫТИЙ',regions:'РЕГИОНЫ',history:'ИСТОРИЯ',favorites:'ИЗБРАННОЕ',shelters:'УКРЫТИЯ',guides:'ПАМЯТКИ',report:'СООБЩИТЬ / 112',settings:'НАСТРОЙКИ'};
   document.getElementById('breadcrumbCurrent').textContent=labels[view]||'ОБЗОР';
   document.getElementById('sidebar').classList.remove('open');
   if(view==='overview')renderMap();
@@ -419,9 +455,9 @@ function notifyForNewEvents(incoming){
 function playTone(){try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;const ctx=new Ctx();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.value=740;gain.gain.value=.035;osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.16);osc.onended=()=>ctx.close();}catch(_){}}
 function updateConnectionStatus(state, detail='') {
   feedState=state;
-  const titles={disconnected:'Источники не подключены',checking:'Проверяем JSON-ленту',connected:'JSON-лента подключена',empty:'Лента доступна · записей нет',error:'Ошибка подключения'};
-  const descriptions={disconnected:'Оперативные данные недоступны',checking:'Ожидаем ответ от указанного адреса',connected:'Получены записи из JSON-ленты. Их достоверность отдельно не проверена.',empty:'Файл доступен, но не содержит событий. Автоматический сбор источников не настроен.',error:detail||'Не удалось получить данные'};
-  const topText=document.getElementById('topStatusText'); if(topText)topText.textContent=state==='connected'?'JSON-КАНАЛ ДОСТУПЕН':state==='empty'?'ЛЕНТА ДОСТУПНА · НЕТ ЗАПИСЕЙ':state==='checking'?'ПРОВЕРКА КАНАЛА':state==='error'?'ОШИБКА КАНАЛА':'LIVE-ДАННЫЕ НЕ ПОДКЛЮЧЕНЫ';
+  const titles={disconnected:'Источник не подключён',checking:'Проверяем ленту предупреждений',connected:'Агрегатор доступен',empty:'Лента доступна · активных сообщений нет',error:'Нет актуальной связи'};
+  const descriptions={disconnected:'Оперативные данные недоступны',checking:'Запрос к публичному агрегатору',connected:'Получены региональные статусы. Источник независимый, не МЧС.',empty:'Лента доступна, активных записей не передано. Это не подтверждает безопасность.',error:detail||'Нет свежих данных; проверяйте официальные каналы'};
+  const topText=document.getElementById('topStatusText'); if(topText)topText.textContent=state==='connected'?'АГРЕГАТОР ДОСТУПЕН':state==='empty'?'НЕТ АКТИВНЫХ ЗАПИСЕЙ В ЛЕНТЕ':state==='checking'?'ПРОВЕРКА ЛЕНТЫ':state==='error'?'НЕТ АКТУАЛЬНОЙ СВЯЗИ':'ИСТОЧНИК НЕ ПОДКЛЮЧЁН';
   const topDot=document.getElementById('topStatusDot');if(topDot)topDot.className=`status-pulse ${state==='connected'?'connected':state==='error'?'error':''}`;
   const sideTitle=document.getElementById('sidebarSourceTitle');if(sideTitle)sideTitle.textContent=titles[state]||titles.disconnected;
   const sideDesc=document.getElementById('sidebarSourceDesc');if(sideDesc)sideDesc.textContent=descriptions[state]||descriptions.disconnected;
@@ -429,6 +465,50 @@ function updateConnectionStatus(state, detail='') {
   const st=document.getElementById('settingsSourceTitle');if(st)st.textContent=titles[state]||titles.disconnected;
   const sd=document.getElementById('settingsSourceDesc');if(sd)sd.textContent=descriptions[state]||descriptions.disconnected;
   const metric=document.getElementById('metricSources');if(metric)metric.textContent=state==='connected'?'Подключен':state==='empty'?'Файл пуст':state==='error'?'Ошибка связи':'Нет связи';
+}
+function normalizeAlertSnapshot(data) {
+  const rows = [];
+  const updatedAt = data.updated || new Date().toISOString();
+  const active = data.active && typeof data.active === 'object' ? data.active : {};
+  Object.entries(active).forEach(([code, item]) => {
+    const region = REGION_NAMES_BY_CODE[code];
+    if (!region || !item || typeof item !== 'object') return;
+    const uav = item.uav === true;
+    const missile = item.missile === true;
+    const air = item.aviation === true || item.air_raid === true;
+    const type = uav && missile ? 'both' : missile ? 'missile' : uav ? 'uav' : air ? 'air' : 'info';
+    const source = item.source === 'official'
+      ? 'Официальный региональный канал (по данным агрегатора)'
+      : 'Публичный ретранслятор (по данным агрегатора)';
+    const details = [
+      uav ? 'Объявлена опасность БПЛА' : '',
+      missile ? 'Объявлена ракетная опасность' : '',
+      air ? 'Объявлена авиационная опасность' : '',
+      item.stale === true ? 'Агрегатор помечает данные как устаревшие; перепроверьте статус официально.' : ''
+    ].filter(Boolean).join('. ');
+    const publishedAt = item.last || item.since || updatedAt;
+    rows.push(normalizeEvent({
+      id: `live-${code}-${type}-${item.since || publishedAt}`,
+      region, source, text: details || 'Региональный статус передан агрегатором.',
+      type, status: 'active', trust: item.source === 'official' ? 'official' : 'unconfirmed',
+      publishedAt, updatedAt, url: item.source_url || 'https://pulse.errata.page/ru/alerts/',
+      stale: item.stale === true, origin: 'feed'
+    }, rows.length));
+  });
+  const cleared = data.cleared && typeof data.cleared === 'object' ? data.cleared : {};
+  Object.entries(cleared).forEach(([code, timestamp]) => {
+    const region = REGION_NAMES_BY_CODE[code];
+    if (!region || !timestamp) return;
+    rows.push(normalizeEvent({
+      id: `live-${code}-clear-${timestamp}`,
+      region, source: 'Агрегатор публичных сообщений',
+      text: 'В ленте отмечен отбой. Сверьте его с официальным сообщением региона.',
+      type: 'cancelled', status: 'cancelled', trust: 'unconfirmed',
+      publishedAt: timestamp, updatedAt, url: 'https://pulse.errata.page/ru/alerts/',
+      origin: 'feed'
+    }, rows.length));
+  });
+  return rows.sort((a,b) => new Date(b.publishedAt) - new Date(a.publishedAt));
 }
 async function pollFeed(showToast=false) {
   if(!settings.feedUrl){updateConnectionStatus('disconnected');if(showToast)toast('Адрес JSON-ленты не задан.');return;}
@@ -440,14 +520,18 @@ async function pollFeed(showToast=false) {
     const response=await fetch(url.href,{method:'GET',cache:'no-store',headers:{'Accept':'application/json'}});
     if(!response.ok)throw new Error(`HTTP ${response.status}`);
     const parsed=await response.json();
-    const incoming=validateImport(parsed).map(e=>({...e,origin:'feed'}));
+    const incoming = parsed && parsed.active && typeof parsed.active === 'object'
+      ? normalizeAlertSnapshot(parsed)
+      : validateImport(parsed).map(e=>({...e,origin:'feed'}));
     const fresh=incoming.filter(e=>!previousEventIds.has(e.id));
     events=[...events.filter(e=>e.origin!=='feed'),...incoming].sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt)).slice(0,5000);
     settings.feedLastSuccess=new Date().toISOString();
+    settings.liveUpdatedAt=parsed.updated || settings.liveUpdatedAt || null;
     saveAll();
     notifyForNewEvents(fresh);
     previousEventIds=new Set(events.map(e=>e.id));
-    updateConnectionStatus(incoming.length ? 'connected' : 'empty');
+    const updatedAge = parsed.updated ? Date.now() - new Date(parsed.updated).getTime() : 0;
+    updateConnectionStatus(updatedAge > 5 * 60 * 1000 ? 'error' : (incoming.length ? 'connected' : 'empty'), updatedAge > 5 * 60 * 1000 ? 'Агрегатор давно не обновлял данные. Не считайте отсутствие новых записей подтверждением безопасности.' : '');
     renderAll();
     if(showToast)toast(`JSON-лента обновлена. Получено сообщений: ${incoming.length}`);
   } catch(err) {
@@ -497,17 +581,101 @@ function initEvents(){
   document.getElementById('exportBtn').addEventListener('click',exportAll);
   document.getElementById('settingsExportBtn').addEventListener('click',exportAll);
   document.getElementById('clearBtn').addEventListener('click',()=>{if(confirm('Удалить все импортированные события на этом устройстве?')){events=[];previousEventIds.clear();saveAll();renderAll();toast('Локальные события удалены');}});
+  document.getElementById('shelterImportBtn').addEventListener('click',()=>document.getElementById('shelterFile').click());
+  document.getElementById('shelterFile').addEventListener('change',e=>{if(e.target.files[0])importShelterFile(e.target.files[0]);e.target.value='';});
+  document.getElementById('prepareReport').addEventListener('click',prepareReport);
 }
-function exportAll(){downloadJSON('skywatch-export.json',{version:1,exportedAt:new Date().toISOString(),events,favorites,settings});}
+function shelterStableId(name, lat, lng) {
+  return `shelter-${String(name).toLowerCase().trim()}-${Number(lat).toFixed(5)}-${Number(lng).toFixed(5)}`;
+}
+function renderShelters() {
+  const host = document.getElementById('shelterList');
+  if (!host) return;
+  host.replaceChildren();
+  if (!shelters.length) {
+    const empty = createEl('div','empty-state');
+    empty.append(createEl('strong','','Список укрытий не загружен'), createEl('p','','Импортируйте только адреса из официального списка местных властей. Приложение не создаёт фиктивные точки.'));
+    host.append(empty);
+    return;
+  }
+  shelters.forEach(item => {
+    const card = createEl('article','shelter-card');
+    card.append(createEl('h3','',item.name),createEl('p','',item.address || 'Адрес не указан'));
+    card.append(createEl('small','',`Импортировано локально · источник: ${item.source || 'не указан'} · SkyWatch не проверял точку`));
+    const link = createEl('a','shelter-route','Открыть маршрут в картах ↗');
+    link.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.lat+','+item.lng)}&travelmode=walking`;
+    link.target = '_blank'; link.rel = 'noopener noreferrer'; link.referrerPolicy = 'no-referrer';
+    card.append(link); host.append(card);
+  });
+}
+function importShelterFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      const features = parsed && parsed.type === 'FeatureCollection' && Array.isArray(parsed.features)
+        ? parsed.features : Array.isArray(parsed) ? parsed : [];
+      if (!features.length) throw new Error('В файле нет объектов GeoJSON.');
+      if (features.length > 5000) throw new Error('Допускается не более 5000 точек.');
+      const incoming = features.map((feature, index) => {
+        if (!feature || !feature.geometry || feature.geometry.type !== 'Point') return null;
+        const coordinates = feature.geometry.coordinates;
+        const lng = Number(coordinates && coordinates[0]);
+        const lat = Number(coordinates && coordinates[1]);
+        const p = feature.properties || {};
+        const name = safeText(p.name || p.title || p.operator || '',120).trim();
+        if (!name || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat)>90 || Math.abs(lng)>180) return null;
+        const street = [p['addr:street'] || p.street, p['addr:housenumber'] || p.housenumber, p['addr:city'] || p.city].filter(Boolean).join(', ');
+        const address = safeText(p.address || street || p.description || '',240).trim();
+        const source = safeText(p.source || p.operator || 'Импортированный GeoJSON',120).trim();
+        return {id:shelterStableId(name,lat,lng),name,address,lat,lng,source,sourceUrl:safeUrl(p.source_url || p.website || p.url || '')};
+      }).filter(Boolean);
+      if (!incoming.length) throw new Error('Не найдены корректные Point-точки с названием и координатами.');
+      shelters = [...new Map([...shelters,...incoming].map(x=>[x.id,x])).values()].slice(0,5000);
+      saveAll(); renderShelters();
+      toast(`Сохранено точек укрытий: ${incoming.length}. Их достоверность не проверялась.`);
+    } catch (error) {
+      toast(safeText(error.message || 'Не удалось прочитать GeoJSON.',180));
+    }
+  };
+  reader.onerror = () => toast('Не удалось прочитать файл.');
+  reader.readAsText(file);
+}
+function prepareReport() {
+  const type = document.getElementById('reportType').value;
+  const place = document.getElementById('reportPlace').value.trim();
+  const details = document.getElementById('reportDetails').value.trim();
+  if (!place) { toast('Укажите место словами, чтобы сообщить его оператору 112.'); return; }
+  const message = [
+    'Сообщение для оператора 112',
+    `Тип: ${type}`,
+    `Место: ${place}`,
+    `Время: ${new Date().toLocaleString('ru-RU')}`,
+    details ? `Дополнительно: ${details}` : ''
+  ].filter(Boolean).join('\n');
+  document.getElementById('reportPreview').textContent = message;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(message).then(()=>toast('Текст скопирован. SkyWatch ничего не отправлял.'),()=>toast('Текст подготовлен. Скопируйте его вручную.'));
+  } else {
+    toast('Текст подготовлен. SkyWatch ничего не отправлял.');
+  }
+}
+function registerPWA() {
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
+}
+
+function exportAll(){downloadJSON('skywatch-export.json',{version:1,exportedAt:new Date().toISOString(),events,favorites,settings,shelters});}
 function init(){
   document.getElementById('currentDate').textContent=new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'2-digit',month:'long',year:'numeric'}).format(new Date());
-  initEvents();updatePermissionState();updateConnectionStatus(settings.feedUrl?'checking':'disconnected');renderAll();
+  initEvents();updatePermissionState();syncNativeSubscriptions();registerPWA();updateConnectionStatus(settings.feedUrl?'checking':'disconnected');renderAll();
   if(settings.feedUrl){pollFeed(false);startFeedPolling();}
 }
 function startFeedPolling(){
   if(feedTimer)clearInterval(feedTimer);
   if(!settings.feedUrl || document.hidden)return;
-  feedTimer=setInterval(()=>{if(!document.hidden)pollFeed(false);},45000);
+  feedTimer=setInterval(()=>{if(!document.hidden)pollFeed(false);},60000);
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(feedTimer)clearInterval(feedTimer);feedTimer=null;}
