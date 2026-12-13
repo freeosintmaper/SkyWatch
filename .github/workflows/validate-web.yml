@@ -7,13 +7,23 @@ on:
       - "docs/**"
       - "website/**"
       - "android/app/build.gradle.kts"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "android/app/src/main/java/com/skywatch/app/**"
+      - "android/app/src/main/res/drawable/ic_skywatch_tile.xml"
       - ".github/workflows/validate-web.yml"
+      - ".github/workflows/build-android-apk.yml"
+      - ".github/workflows/release-build-assets.yml"
   pull_request:
     paths:
       - "docs/**"
       - "website/**"
       - "android/app/build.gradle.kts"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "android/app/src/main/java/com/skywatch/app/**"
+      - "android/app/src/main/res/drawable/ic_skywatch_tile.xml"
       - ".github/workflows/validate-web.yml"
+      - ".github/workflows/build-android-apk.yml"
+      - ".github/workflows/release-build-assets.yml"
 
 permissions:
   contents: read
@@ -27,16 +37,19 @@ jobs:
         run: |
           node --check docs/app.js
           node --check docs/sw.js
-      - name: Validate JSON, HTML bindings, local assets and mirror files
+      - name: Validate web, Android manifest, release metadata and mirror files
         shell: bash
         run: |
           python - <<'PY'
           import json, re
+          import xml.etree.ElementTree as ET
           from html.parser import HTMLParser
           from pathlib import Path
 
           root = Path("docs")
           website = Path("website")
+          android_manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          gradle_path = Path("android/app/build.gradle.kts")
 
           for name in ("manifest.webmanifest", "data/events.json"):
               json.loads((root / name).read_text(encoding="utf-8"))
@@ -97,7 +110,10 @@ jobs:
 
           html = (root / "index.html").read_text(encoding="utf-8")
           css = (root / "styles.css").read_text(encoding="utf-8")
-          android_gradle = Path("android/app/build.gradle.kts").read_text(encoding="utf-8")
+          android_gradle = gradle_path.read_text(encoding="utf-8")
+          android_manifest = ET.parse(android_manifest_path).getroot()
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+
           if 'name="viewport"' not in html or "width=device-width" not in html:
               raise SystemExit("Responsive viewport meta tag is missing")
           if "tile.openstreetmap.org" not in js or "OpenStreetMap contributors" not in js:
@@ -106,8 +122,41 @@ jobs:
               raise SystemExit("Responsive map styles are missing")
           if not re.search(r"compileSdk\s*=\s*36", android_gradle) or not re.search(r"targetSdk\s*=\s*36", android_gradle):
               raise SystemExit("Android compileSdk and targetSdk must both be 36")
+          if not re.search(r"versionCode\s*=\s*3", android_gradle) or 'versionName = "1.2.0"' not in android_gradle:
+              raise SystemExit("Android versionCode/versionName do not match 1.2.0")
           if "privacy.html" not in (root / "sw.js").read_text(encoding="utf-8"):
               raise SystemExit("Privacy page is not part of the offline shell cache")
 
-          print(f"OK: {len(page.ids)} unique IDs, {len(required)} JS bindings, {len(page.local)} local asset references, docs/website mirrors match.")
+          star_function = js[js.find("function renderFavorites()"):js.find("function renderFavoritePreview()")]
+          if "favorite-star" not in star_function or "type = 'checkbox'" in star_function:
+              raise SystemExit("Favorites must use star buttons, not checkboxes")
+          for html_id in ("voiceEnabled", "keepAwake", "voiceState", "wakeLockState"):
+              if html_id not in page.ids:
+                  raise SystemExit(f"Missing optional UX control: {html_id}")
+          if "navigator.wakeLock.request" not in js or "speechSynthesis.speak" not in js:
+              raise SystemExit("Voice and Wake Lock functions are missing")
+
+          app = android_manifest.find("application")
+          if app is None:
+              raise SystemExit("Android application node is missing")
+          tile = app.find("service")
+          if tile is None or tile.get(android_ns + "name") != ".MonitoringTileService":
+              raise SystemExit("Android Quick Settings tile service is missing")
+          if tile.get(android_ns + "permission") != "android.permission.BIND_QUICK_SETTINGS_TILE":
+              raise SystemExit("Quick Settings tile binding permission is incorrect")
+          actions = [item.get(android_ns + "name") for item in tile.findall("./intent-filter/action")]
+          if "android.service.quicksettings.action.QS_TILE" not in actions:
+              raise SystemExit("Quick Settings tile action is missing")
+          if not Path("android/app/src/main/java/com/skywatch/app/MonitoringTileService.kt").is_file():
+              raise SystemExit("MonitoringTileService.kt is missing")
+          if not Path("android/app/src/main/res/drawable/ic_skywatch_tile.xml").is_file():
+              raise SystemExit("Quick Settings tile icon is missing")
+
+          release_workflow = Path(".github/workflows/release-build-assets.yml").read_text(encoding="utf-8")
+          if "release:" not in release_workflow or "softprops/action-gh-release" not in release_workflow:
+              raise SystemExit("Automatic release asset workflow is missing")
+          if "ANDROID_KEYSTORE_BASE64" not in release_workflow or "ANDROID_KEYSTORE_BASE64" not in Path(".github/workflows/build-android-apk.yml").read_text(encoding="utf-8"):
+              raise SystemExit("Optional secure release signing is missing")
+
+          print(f"OK: {len(page.ids)} unique IDs, {len(required)} JS bindings, {len(page.local)} local assets, Android Quick Settings tile, v1.2.0 metadata and docs/website mirrors.")
           PY
