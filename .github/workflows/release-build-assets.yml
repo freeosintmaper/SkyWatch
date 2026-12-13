@@ -3,6 +3,12 @@ name: SkyWatch — Build release assets
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and attach files to
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -48,6 +54,23 @@ jobs:
           mkdir -p android/app/src/main/assets/site
           cp -a docs/. android/app/src/main/assets/site/
           test -s android/app/src/main/assets/site/index.html
+          # Bundle Leaflet locally in the APK so map rendering does not depend on jsDelivr.
+          mkdir -p "$RUNNER_TEMP/leaflet" android/app/src/main/assets/site/vendor/leaflet
+          curl -fsSL "https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz" -o "$RUNNER_TEMP/leaflet/leaflet.tgz"
+          tar -xzf "$RUNNER_TEMP/leaflet/leaflet.tgz" -C "$RUNNER_TEMP/leaflet"
+          cp -a "$RUNNER_TEMP/leaflet/package/dist/." android/app/src/main/assets/site/vendor/leaflet/
+          python3 - <<'PY'
+          from pathlib import Path
+          page = Path("android/app/src/main/assets/site/index.html")
+          html = page.read_text(encoding="utf-8")
+          html = html.replace("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css", "vendor/leaflet/leaflet.css")
+          html = html.replace("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", "vendor/leaflet/leaflet.js")
+          page.write_text(html, encoding="utf-8")
+          assert "vendor/leaflet/leaflet.css" in html
+          assert "vendor/leaflet/leaflet.js" in html
+          PY
+          test -s android/app/src/main/assets/site/vendor/leaflet/leaflet.js
+          test -s android/app/src/main/assets/site/vendor/leaflet/leaflet.css
 
       - name: Configure optional release signing
         shell: bash
@@ -222,17 +245,31 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          TAG="${{ github.event.release.tag_name }}"
-          cp release-artifacts/app-debug.apk "dist/SkyWatch-${TAG}-debug.apk"
-          if grep -q '^SIGNED:' release-artifacts/SIGNING_STATUS.txt; then
+          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          find_one() {
+            local pattern="$1"
+            local found
+            found="$(find release-artifacts -type f -name "$pattern" -print -quit)"
+            if [[ -z "$found" ]]; then
+              echo "Required build output not found: $pattern" >&2
+              find release-artifacts -type f -print >&2
+              exit 1
+            fi
+            printf '%s' "$found"
+          }
+          DEBUG_APK="$(find_one app-debug.apk)"
+          RELEASE_APK="$(find_one skywatch-release.apk)"
+          AAB="$(find_one app-release.aab)"
+          SIGNING_STATUS="$(find_one SIGNING_STATUS.txt)"
+          EXE="$(find_one '*.exe')"
+          cp "$DEBUG_APK" "dist/SkyWatch-${TAG}-debug.apk"
+          if grep -q '^SIGNED:' "$SIGNING_STATUS"; then
             SIGNING_LABEL="signed"
           else
             SIGNING_LABEL="unsigned"
           fi
-          cp release-artifacts/skywatch-release.apk "dist/SkyWatch-${TAG}-release-${SIGNING_LABEL}.apk"
-          cp release-artifacts/app-release.aab "dist/SkyWatch-${TAG}-release-${SIGNING_LABEL}.aab"
-          find release-artifacts -maxdepth 1 -type f -name "*.exe" -print -quit | grep -q .
-          EXE="$(find release-artifacts -maxdepth 1 -type f -name "*.exe" -print -quit)"
+          cp "$RELEASE_APK" "dist/SkyWatch-${TAG}-release-${SIGNING_LABEL}.apk"
+          cp "$AAB" "dist/SkyWatch-${TAG}-release-${SIGNING_LABEL}.aab"
           cp "$EXE" "dist/SkyWatch-${TAG}-Windows-installer.exe"
           (cd dist && sha256sum SkyWatch-* > SHA256SUMS.txt)
           ls -lh dist
