@@ -9,7 +9,7 @@
   <link rel="icon" href="assets/icon-192.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
 </head>
 <body>
   <div class="app-shell">
@@ -129,7 +129,24 @@
 
       <section class="content-view" id="view-shelters">
         <div class="page-heading"><div><div class="eyebrow">ЛОКАЛЬНЫЙ СПИСОК</div><h1>Укрытия</h1><p>Список адресов хранится на этом устройстве и доступен без интернета после импорта. SkyWatch не выдумывает точки и не выдаёт непроверенные адреса за официальные укрытия.</p></div><button class="outline-btn" id="shelterImportBtn">＋ Импортировать GeoJSON</button></div>
-        <div class="panel shelter-notice"><strong>Важно о маршрутах</strong><p>Для добавления точек используйте только список, полученный от местных властей или ответственной организации. Метки в импортированном файле не проверяются SkyWatch. Переход к маршруту открывает внешнюю картографическую службу и требует интернета; офлайн сохраняются только сам список и памятки.</p><input type="file" id="shelterFile" accept=".json,.geojson,application/geo+json,application/json" hidden><div id="shelterMap" class="shelter-map" role="application" aria-label="Карта импортированных укрытий">Здесь появятся точки из загруженного GeoJSON. Для карты требуется интернет.</div><p class="map-disclaimer">Подложка: © OpenStreetMap contributors. Карта и внешний маршрут требуют интернет-соединения; без сети остаётся локальный список адресов.</p><div id="shelterList" class="shelter-grid"><div class="empty-state"><strong>Список укрытий не загружен</strong><p>Импортируйте GeoJSON FeatureCollection с точками (Point), названием и адресом.</p></div></div></div>
+        <div class="panel shelter-notice"><strong>Важно о маршрутах</strong><p>Для добавления точек используйте только список, полученный от местных властей или ответственной организации. Метки в импортированном файле не проверяются SkyWatch. Переход к маршруту открывает внешнюю картографическую службу и требует интернета; офлайн сохраняются только сам список и памятки.</p><input type="file" id="shelterFile" accept=".json,.geojson,application/geo+json,application/json" hidden><section class="shelter-compass" aria-labelledby="shelterCompassTitle">
+              <div>
+                <div class="panel-kicker">РАБОТА БЕЗ СЕТИ</div>
+                <h2 id="shelterCompassTitle">Ближайшее импортированное укрытие</h2>
+                <p>По отдельному нажатию можно запросить одноразовую геопозицию устройства. Расстояние и азимут рассчитываются локально; координаты не сохраняются и не отправляются. GPS может работать без мобильного интернета, но его доступность зависит от устройства и условий приёма.</p>
+              </div>
+              <button class="primary-btn shelter-compass-button" id="shelterCompassBtn" type="button" disabled>Найти ближайшее укрытие</button>
+              <p class="shelter-compass-status" id="shelterCompassStatus" role="status" aria-live="polite">Сначала импортируйте список укрытий GeoJSON.</p>
+              <div class="shelter-compass-result" id="shelterCompassResult" hidden>
+                <div class="shelter-compass-arrow" id="shelterCompassArrow" aria-label="Направление к укрытию">↑</div>
+                <div class="shelter-compass-details">
+                  <strong id="shelterCompassName"></strong>
+                  <span id="shelterCompassDetail"></span>
+                </div>
+              </div>
+              <p class="shelter-compass-footnote">Это расстояние по прямой, а не безопасный пешеходный маршрут. Адрес и координаты импортированной точки не проверяются SkyWatch. Следуйте указаниям местных властей и выбирайте безопасный путь самостоятельно.</p>
+            </section>
+            <div id="shelterMap" class="shelter-map" role="application" aria-label="Карта импортированных укрытий">Здесь появятся точки из загруженного GeoJSON. Для карты требуется интернет.</div><p class="map-disclaimer">Подложка: © OpenStreetMap contributors. Карта и внешний маршрут требуют интернет-соединения; без сети остаётся локальный список адресов.</p><div id="shelterList" class="shelter-grid"><div class="empty-state"><strong>Список укрытий не загружен</strong><p>Импортируйте GeoJSON FeatureCollection с точками (Point), названием и адресом.</p></div></div></div>
       </section>
 
       <section class="content-view" id="view-guides">
@@ -165,7 +182,7 @@
   <input type="file" id="jsonFile" accept=".json,application/json" hidden>
   <div class="modal-backdrop" id="importModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="importTitle"><div class="modal-head"><div><div class="panel-kicker">ИМПОРТ ДАННЫХ</div><h2 id="importTitle">Добавить сообщения</h2></div><button class="close-modal" id="closeImport" aria-label="Закрыть">×</button></div><p>Выберите JSON-файл с сообщениями. Каждая запись должна содержать регион, тип, источник, время публикации и статус подтверждения.</p><div class="format-hint"><strong>Формат файла:</strong><code>[ { "region": "Московская область", "type": "info", "trust": "unconfirmed", "source": "Демонстрационный источник (не подключён)", "publishedAt": "2026-12-08T10:30:00+03:00", "text": "Текст официального сообщения", "status": "active" } ]</code></div><div class="modal-actions"><button class="outline-btn" id="downloadExample">Скачать пример JSON</button><button class="primary-btn" id="chooseFile">Выбрать файл</button></div><div class="modal-error" id="importError" role="alert"></div></div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
   <script src="app.js"></script>
 </body>
 </html>
