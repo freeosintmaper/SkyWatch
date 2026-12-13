@@ -43,9 +43,15 @@ const storedSettings = loadJSON(STORAGE.settings, null);
 let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
 if (!storedSettings || storedSettings.feedUrl === './data/events.json') settings.feedUrl = DEFAULT_FEED_URL;
 let map = null;
+let regionMarkersLayer = null;
+const regionMarkerIndex = new Map();
 let currentFeedFilter = 'all';
 let previousEventIds = new Set(events.map(e => e.id));
 let feedTimer = null;
+let feedPolling = false;
+let streamConnection = null;
+let streamAvailable = false;
+let sourceSummary = { relayCount: 0, officialCount: 0, officialDeciding: 0, updatedAt: null, relayNames: [], officialNames: [] };
 let feedState = settings.feedUrl ? 'checking' : 'disconnected';
 
 function loadJSON(key, fallback) {
@@ -57,7 +63,6 @@ function saveAll() {
   localStorage.setItem(STORAGE.favorites, JSON.stringify(favorites));
   localStorage.setItem(STORAGE.settings, JSON.stringify(settings));
   localStorage.setItem(STORAGE.shelters, JSON.stringify(shelters));
-  syncNativeSubscriptions();
 }
 function syncNativeSubscriptions() {
   try {
@@ -275,104 +280,156 @@ function renderHistory() {
 function toggleFavorite(name) {
   if (!REGION_CODE_BY_NAME[name]) { toast('Текущий источник не предоставляет статус для этого региона.'); return; }
   favorites = favorites.includes(name) ? favorites.filter(x=>x!==name) : [...favorites,name];
-  saveAll(); renderFavorites();renderFavoritePreview();renderRegionGrid();toast(favorites.includes(name)?'Регион добавлен в избранное':'Регион удалён из избранного');
+  saveAll(); syncNativeSubscriptions(); startFeedPolling(); pollFeed(false);
+  renderFavorites();renderFavoritePreview();renderRegionGrid();toast(favorites.includes(name)?'Регион добавлен в избранное':'Регион удалён из избранного');
 }
 function renderMap() {
   const mapHost = document.getElementById('map');
-  mapHost.replaceChildren();
-
-  const base = document.createElement('img');
-  base.className = 'map-base';
-  base.src = 'assets/russia-regions.svg';
-  base.alt = '';
-  base.setAttribute('aria-hidden', 'true');
-  base.addEventListener('error', () => { base.style.display = 'none'; });
-  mapHost.append(base);
-
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('class', 'schematic-map');
-  svg.setAttribute('viewBox', '0 0 920 410');
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Региональные центры. Маркеры не указывают места угроз.');
-
-  for (let x = 70; x < 920; x += 100) {
-    const line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', x); line.setAttribute('x2', x);
-    line.setAttribute('y1', '14'); line.setAttribute('y2', '396');
-    line.setAttribute('class', 'map-grid'); svg.append(line);
-  }
-  for (let y = 52; y < 410; y += 65) {
-    const line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', '18'); line.setAttribute('x2', '902');
-    line.setAttribute('y1', y); line.setAttribute('y2', y);
-    line.setAttribute('class', 'map-grid'); svg.append(line);
+  if (!mapHost) return;
+  if (!window.L) {
+    if (!mapHost.dataset.mapFallback) {
+      mapHost.textContent = 'Карта временно недоступна. Проверьте подключение к интернету; региональные статусы остаются доступны в списке ниже.';
+      mapHost.dataset.mapFallback = '1';
+    }
+    updateMapSourceMeta();
+    return;
   }
 
-  const project = (lng, lat) => [
-    28 + (lng - 18) / 175 * 864,
-    20 + (82 - lat) / 41 * 362
-  ];
+  if (!map) {
+    map = window.L.map(mapHost, {
+      zoomControl: true,
+      scrollWheelZoom: false,
+      doubleClickZoom: true,
+      touchZoom: true,
+      preferCanvas: true,
+      minZoom: 2,
+      maxZoom: 19,
+      worldCopyJump: true
+    }).setView([56, 95], 3);
 
-  const info = createEl('div', 'map-info');
-  info.append(
-    createEl('strong', '', 'Выберите регион'),
-    createEl('span', '', 'Маркеры показывают административные центры.'),
-    createEl('small', '', 'Они не обозначают место обнаружения или движения объекта.')
-  );
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      minZoom: 0,
+      maxZoom: 19,
+      updateWhenIdle: true,
+      keepBuffer: 2,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
+    }).addTo(map);
+
+    regionMarkersLayer = window.L.layerGroup().addTo(map);
+    map.on('popupopen', () => {
+      const selected = document.getElementById('mapSelectedInfo');
+      if (selected) selected.textContent = 'Открыта карточка выбранного региона. Метка показывает административный центр, а не место угрозы.';
+    });
+    const bounds = window.L.latLngBounds(REGIONS.map(region => [region.lat, region.lng]));
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 5, animate: false });
+    mapHost.dataset.mapFallback = '';
+  }
+
+  if (regionMarkersLayer) regionMarkersLayer.clearLayers();
+  regionMarkerIndex.clear();
 
   REGIONS.forEach(region => {
     const state = regionState(region.name);
-    const [x, y] = project(region.lng, region.lat);
-    if (!Number.isFinite(x) || !Number.isFinite(y) || x < -5 || x > 925 || y < -5 || y > 415) return;
+    const color = state.state === 'alert' ? '#dc4d59'
+      : state.state === 'unconfirmed' ? '#d99a32'
+      : state.state === 'clear' ? '#16845a'
+      : state.state === 'stale' ? '#788898' : '#54728f';
 
-    const color = state.state === 'alert' ? '#ff7580'
-      : state.state === 'unconfirmed' ? '#f0bd69'
-      : state.state === 'clear' ? '#65d2a4'
-      : state.state === 'stale' ? '#9aabba' : '#8298af';
-
-    const group = document.createElementNS(NS, 'g');
-    const title = document.createElementNS(NS, 'title');
-    title.textContent = region.name + ': ' + state.text + '. Условная метка административного центра, не координата угрозы.';
-    group.append(title);
-
-    const halo = document.createElementNS(NS, 'circle');
-    halo.setAttribute('cx', x); halo.setAttribute('cy', y);
-    halo.setAttribute('r', state.state === 'alert' || state.state === 'unconfirmed' ? '13' : '9');
-    halo.setAttribute('fill', color); halo.setAttribute('opacity', '.18');
-    group.append(halo);
-
-    const dot = document.createElementNS(NS, 'circle');
-    dot.setAttribute('cx', x); dot.setAttribute('cy', y);
-    dot.setAttribute('r', state.state === 'alert' || state.state === 'unconfirmed' ? '5.6' : '4.4');
-    dot.setAttribute('fill', color);
-    dot.setAttribute('class', 'map-marker');
-    dot.setAttribute('tabindex', '0');
-    dot.setAttribute('role', 'button');
-    dot.setAttribute('aria-label', region.name + ': ' + state.text);
-
-    const showInfo = () => {
-      info.replaceChildren(
-        createEl('strong', '', region.name),
-        createEl('span', '', state.text),
-        createEl('small', '', state.event
-          ? state.event.source + ' · ' + fmtDate(state.event.publishedAt)
-          : 'Сообщений по этому региону нет в локальных данных.'),
-        createEl('small', '', 'Точка — административный ориентир, не место угрозы.')
-      );
-    };
-    dot.addEventListener('click', showInfo);
-    dot.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showInfo(); }
+    const marker = window.L.circleMarker([region.lat, region.lng], {
+      radius: state.state === 'alert' || state.state === 'unconfirmed' ? 8 : 6,
+      color: '#ffffff',
+      weight: 1.5,
+      opacity: 0.95,
+      fillColor: color,
+      fillOpacity: 0.9,
+      bubblingMouseEvents: false
     });
-    group.append(dot);
-    svg.append(group);
+
+    marker.bindTooltip(region.name, { direction: 'top', offset: [0, -7], opacity: 0.95 });
+    const popup = createEl('div', 'map-popup');
+    popup.append(
+      createEl('strong', '', region.name),
+      createEl('p', '', state.text),
+      createEl('small', '', state.event
+        ? 'Источник: ' + state.event.source + ' · ' + fmtDate(state.event.publishedAt)
+        : 'В загруженной ленте нет сообщения по этому региону.')
+    );
+    popup.append(createEl('small', '', 'Координата — ориентир административного центра. Она не обозначает место обнаружения, запуска или движения объекта.'));
+    if (state.event && state.event.url) {
+      const link = createEl('a', '', 'Открыть исходную публикацию ↗');
+      link.href = state.event.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      popup.append(link);
+    }
+    marker.bindPopup(popup, { maxWidth: 290, minWidth: 190 });
+    marker.addTo(regionMarkersLayer);
+    regionMarkerIndex.set(region.name, marker);
+    marker.on('click', () => {
+      const selected = document.getElementById('mapSelectedInfo');
+      if (selected) selected.textContent = region.name + ' · ' + state.text + ' · административный центр, не место угрозы.';
+    });
   });
 
-  mapHost.append(svg);
-  mapHost.append(createEl('div', 'map-overlay-label', 'РЕГИОНАЛЬНЫЕ ЦЕНТРЫ · ОБОБЩЁННЫЕ ГРАНИЦЫ'));
-  mapHost.append(info);
+  if (map) requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+  updateMapSourceMeta();
+}
+
+function updateMapSourceMeta() {
+  const freshness = document.getElementById('sourceFreshness');
+  const channels = document.getElementById('sourceChannels');
+  const stream = document.getElementById('streamStatus');
+  if (freshness) {
+    if (!sourceSummary.updatedAt) {
+      freshness.textContent = settings.feedLastSuccess
+        ? 'Последний успешный ответ: ' + fmtDate(settings.feedLastSuccess)
+        : 'Ожидание первого ответа от ленты';
+    } else {
+      const time = toDate(sourceSummary.updatedAt).getTime();
+      const age = Date.now() - time;
+      const fresh = Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= 5 * 60 * 1000;
+      freshness.textContent = (fresh ? 'Данные обновлены: ' : 'Нет свежего обновления: ') + fmtDate(sourceSummary.updatedAt);
+    }
+  }
+  if (channels) {
+    channels.textContent = 'По данным агрегатора: ' + sourceSummary.relayCount + ' ретрансляторов · ' +
+      sourceSummary.officialCount + ' официальных каналов в справочнике' +
+      (sourceSummary.officialCount ? ', из них сейчас определяют статус: ' + sourceSummary.officialDeciding : '');
+  }
+  if (stream) {
+    stream.textContent = streamAvailable
+      ? 'Поток изменений подключён'
+      : (streamConnection ? 'Поток переподключается · резервный опрос' : 'Резервный опрос ленты');
+  }
+}
+
+function focusMapRegion() {
+  const input = document.getElementById('mapRegionSearch');
+  const query = input ? input.value.trim().toLocaleLowerCase('ru') : '';
+  if (!query) { toast('Введите название региона.'); return; }
+  const region = REGIONS.find(item => item.name.toLocaleLowerCase('ru') === query) ||
+    REGIONS.find(item => item.name.toLocaleLowerCase('ru').includes(query));
+  if (!region) { toast('Регион не найден.'); return; }
+  if (!map) renderMap();
+  if (!map) { toast('Карта пока недоступна.'); return; }
+  map.setView([region.lat, region.lng], Math.max(map.getZoom(), 7), { animate: true });
+  const marker = regionMarkerIndex.get(region.name);
+  if (marker) marker.openPopup();
+  const selected = document.getElementById('mapSelectedInfo');
+  if (selected) selected.textContent = region.name + ' · ' + regionState(region.name).text + ' · административный центр, не место угрозы.';
+}
+
+function toggleMapExpanded() {
+  const panel = document.querySelector('.map-panel');
+  const button = document.getElementById('mapExpandBtn');
+  if (!panel) return;
+  const expanded = panel.classList.toggle('map-expanded');
+  document.body.classList.toggle('map-expanded-open', expanded);
+  if (button) {
+    button.textContent = expanded ? 'Свернуть карту' : 'Развернуть карту';
+    button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  }
+  requestAnimationFrame(() => { if (map) map.invalidateSize({ pan: false }); });
 }
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function renderAll() { renderMetrics();renderRecentFeed();renderAllEvents();renderRegionGrid();renderFavorites();renderFavoritePreview();renderHistory();renderMap();renderShelters(); }
@@ -382,7 +439,7 @@ function setView(view) {
   const labels={overview:'ОБЗОР',events:'ЛЕНТА СОБЫТИЙ',regions:'РЕГИОНЫ',history:'ИСТОРИЯ',favorites:'ИЗБРАННОЕ',shelters:'УКРЫТИЯ',guides:'ПАМЯТКИ',report:'СООБЩИТЬ / 112',settings:'НАСТРОЙКИ'};
   document.getElementById('breadcrumbCurrent').textContent=labels[view]||'ОБЗОР';
   document.getElementById('sidebar').classList.remove('open');
-  if(view==='overview')renderMap();
+  if(view==='overview'){renderMap();requestAnimationFrame(()=>{if(map)map.invalidateSize({pan:false});});}
   if(view==='shelters')requestAnimationFrame(renderShelterMap);
 }
 function openImport(){document.getElementById('importError').textContent='';document.getElementById('importModal').hidden=false;}
@@ -405,11 +462,11 @@ function importFile(file) {
           }
         }
       }
-      saveAll();closeImport();renderAll();
+      saveAll();syncNativeSubscriptions();closeImport();renderAll();
       document.getElementById('favoritesOnly').checked=!!settings.favoritesOnly;
       document.getElementById('soundEnabled').checked=!!settings.soundEnabled;
       document.getElementById('feedUrlInput').value=settings.feedUrl||'';
-      if(feedTimer)clearInterval(feedTimer);feedTimer=null;if(settings.feedUrl){pollFeed(false);startFeedPolling();}
+      if(feedTimer)clearTimeout(feedTimer);feedTimer=null;closeLiveStream();if(settings.feedUrl){pollFeed(false);startFeedPolling();}
       toast(`Импортировано сообщений: ${incoming.length}`);notifyForNewEvents(incoming);
     } catch(err) {document.getElementById('importError').textContent=safeText(err.message,260);}
   };
@@ -499,8 +556,8 @@ function normalizeAlertSnapshot(data) {
       ? item.by.slice(0, 5).map(name => safeText(name, 48)).filter(Boolean).join(', ')
       : '';
     const source = item.source === 'official'
-      ? `Официальный региональный канал${officialInfo && officialInfo.channel ? ': ' + safeText(officialInfo.channel, 80) : ''} (по данным агрегатора)`
-      : `Ретранслятор${relayNames ? ': ' + relayNames : ''} (по данным агрегатора)`;
+      ? 'Официальный региональный канал' + (officialInfo && officialInfo.channel ? ': ' + safeText(officialInfo.channel, 80) : '') + ' (по данным агрегатора)'
+      : 'Ретранслятор' + (relayNames ? ': ' + relayNames : '') + ' (по данным агрегатора)';
     const officialNote = officialInfo && officialInfo.status === 'silent'
       ? 'Официальный канал не публиковал сообщение о режиме более 24 часов; текущий статус определяют ретрансляторы.'
       : officialInfo && officialInfo.status === 'unreachable'
@@ -518,7 +575,7 @@ function normalizeAlertSnapshot(data) {
       id: `live-${code}-${type}-${item.since || publishedAt}`,
       region, source, text: details || 'Региональный статус передан агрегатором.',
       type, status: 'active', trust: item.source === 'official' ? 'official' : 'unconfirmed',
-      publishedAt, updatedAt, url: item.source_url || 'https://pulse.errata.page/ru/alerts/',
+      publishedAt, updatedAt, url: item.source_url || (officialInfo && officialInfo.url) || 'https://pulse.errata.page/ru/alerts/',
       stale: item.stale === true, origin: 'feed'
     }, rows.length));
   });
@@ -538,41 +595,107 @@ function normalizeAlertSnapshot(data) {
   return rows.sort((a,b) => new Date(b.publishedAt) - new Date(a.publishedAt));
 }
 async function pollFeed(showToast=false) {
-  if(!settings.feedUrl){updateConnectionStatus('disconnected');if(showToast)toast('Адрес JSON-ленты не задан.');return;}
+  if (feedPolling) return;
+  if (!settings.feedUrl) {
+    updateConnectionStatus('disconnected');
+    if (showToast) toast('Адрес JSON-ленты не задан.');
+    return;
+  }
+
   let url;
-  try { url=new URL(settings.feedUrl,location.href); if(!['https:','http:'].includes(url.protocol))throw new Error('Поддерживаются только HTTP/HTTPS адреса.'); if(location.protocol==='https:'&&url.protocol!=='https:')throw new Error('На HTTPS-сайте лента должна также использовать HTTPS.'); }
-  catch(err){updateConnectionStatus('error',err.message);if(showToast)toast(err.message);return;}
+  try {
+    url = new URL(settings.feedUrl, location.href);
+    if (!['https:','http:'].includes(url.protocol)) throw new Error('Поддерживаются только HTTP/HTTPS адреса.');
+    if (location.protocol === 'https:' && url.protocol !== 'https:') throw new Error('На HTTPS-сайте лента должна также использовать HTTPS.');
+  } catch (err) {
+    updateConnectionStatus('error', err.message);
+    if (showToast) toast(err.message);
+    return;
+  }
+
   if (settings.feedUrl === DEFAULT_FEED_URL && settings.favoritesOnly && favorites.length) {
     const selectedCodes = favorites.map(name => REGION_CODE_BY_NAME[name]).filter(Boolean);
     if (selectedCodes.length) url.searchParams.set('region', [...new Set(selectedCodes)].join(','));
   }
-  updateConnectionStatus('checking');
+
+  feedPolling = true;
+  let timeoutId = null;
+  let controller = null;
   try {
-    const response=await fetch(url.href,{method:'GET',cache:'no-store',headers:{'Accept':'application/json'}});
-    if(!response.ok)throw new Error(`HTTP ${response.status}`);
-    const parsed=await response.json();
+    updateConnectionStatus('checking');
+    if (typeof AbortController !== 'undefined') {
+      controller = new AbortController();
+      timeoutId = setTimeout(() => controller.abort(), 15000);
+    }
+    const response = await fetch(url.href, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { 'Accept': 'application/json' },
+      ...(controller ? { signal: controller.signal } : {})
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const parsed = await response.json();
     const isAggregator = parsed && parsed.active && typeof parsed.active === 'object';
     const incoming = isAggregator
       ? normalizeAlertSnapshot(parsed)
-      : validateImport(parsed).map(e=>({...e,origin:'feed'}));
+      : validateImport(parsed).map(e => ({ ...e, origin: 'feed' }));
+
+    if (isAggregator) {
+      const relayNames = Array.isArray(parsed.sources)
+        ? [...new Set(parsed.sources.map(name => safeText(name, 80).trim()).filter(Boolean))]
+        : [];
+      const officialEntries = parsed.official_sources && typeof parsed.official_sources === 'object'
+        ? Object.values(parsed.official_sources).filter(item => item && typeof item === 'object')
+        : [];
+      const officialNames = [...new Set(officialEntries.map(item => safeText(item.channel || '', 80).trim()).filter(Boolean))];
+      sourceSummary = {
+        relayCount: relayNames.length,
+        officialCount: officialNames.length,
+        officialDeciding: officialEntries.filter(item => item.status === 'deciding').length,
+        updatedAt: parsed.updated || null,
+        relayNames,
+        officialNames
+      };
+    } else {
+      sourceSummary = { relayCount: 0, officialCount: 0, officialDeciding: 0, updatedAt: null, relayNames: [], officialNames: [] };
+    }
+
     const parsedUpdated = parsed && parsed.updated ? toDate(parsed.updated).getTime() : NaN;
     const updatedAge = Date.now() - parsedUpdated;
-    const feedFresh = !isAggregator || (Number.isFinite(parsedUpdated) && updatedAge >= -5 * 60 * 1000 && updatedAge <= 5 * 60 * 1000);
-    const safeIncoming = feedFresh ? incoming : incoming.map(e=>({...e,stale:true}));
-    const fresh=safeIncoming.filter(e=>!previousEventIds.has(e.id));
-    events=[...events.filter(e=>e.origin!=='feed'),...safeIncoming].sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt)).slice(0,5000);
-    settings.feedLastSuccess=new Date().toISOString();
-    settings.liveUpdatedAt=parsed && parsed.updated ? parsed.updated : settings.liveUpdatedAt || null;
+    const feedFresh = !isAggregator ||
+      (Number.isFinite(parsedUpdated) && updatedAge >= -5 * 60 * 1000 && updatedAge <= 5 * 60 * 1000);
+    const safeIncoming = feedFresh ? incoming : incoming.map(event => ({ ...event, stale: true }));
+    const fresh = safeIncoming.filter(event => !previousEventIds.has(event.id));
+
+    events = [
+      ...events.filter(event => event.origin !== 'feed'),
+      ...safeIncoming
+    ].sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt)).slice(0, 5000);
+
+    settings.feedLastSuccess = new Date().toISOString();
+    settings.liveUpdatedAt = parsed && parsed.updated ? parsed.updated : settings.liveUpdatedAt || null;
     saveAll();
     if (feedFresh) notifyForNewEvents(fresh);
-    previousEventIds=new Set(events.map(e=>e.id));
-    updateConnectionStatus(!feedFresh ? 'error' : (incoming.length ? 'connected' : 'empty'), !feedFresh ? 'Нет подтверждения свежести агрегатора. Текущий статус неизвестен; проверьте официальные каналы.' : '');
+    previousEventIds = new Set(events.map(event => event.id));
+
+    updateConnectionStatus(
+      !feedFresh ? 'error' : (incoming.length ? 'connected' : 'empty'),
+      !feedFresh ? 'Нет подтверждения свежести агрегатора. Текущий статус неизвестен; проверьте официальные каналы.' : ''
+    );
     renderAll();
-    if(showToast)toast(`JSON-лента обновлена. Получено сообщений: ${incoming.length}`);
-  } catch(err) {
-    updateConnectionStatus('error',`Проверьте адрес, доступность сервера и CORS. ${safeText(err.message,90)}`);
-    renderMetrics();
-    if(showToast)toast('Не удалось получить JSON-ленту. Проверьте адрес и CORS.');
+    updateMapSourceMeta();
+    if (showToast) toast('Лента обновлена. Получено записей: ' + incoming.length);
+  } catch (err) {
+    // A failed refresh must not leave the previous feed snapshot looking live.
+    events = events.map(event => event.origin === 'feed' ? { ...event, stale: true } : event);
+    saveAll();
+    updateConnectionStatus('error', 'Нет свежего ответа от источника. Прежние записи помечены устаревшими. ' + safeText(err.message, 90));
+    renderAll();
+    updateMapSourceMeta();
+    if (showToast) toast('Нет свежего ответа от ленты. Прежние данные отмечены как устаревшие.');
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+    feedPolling = false;
   }
 }
 function configureFeed() {
@@ -580,7 +703,8 @@ function configureFeed() {
   const value=input.value.trim();
   if(value){try{const u=new URL(value,location.href);if(!['https:','http:'].includes(u.protocol))throw new Error();if(location.protocol==='https:'&&u.protocol!=='https:')throw new Error();}catch(_){toast('Укажите корректный HTTPS-адрес или относительный путь к JSON-файлу.');return;}}
   settings.feedUrl=value;saveAll();
-  if(feedTimer)clearInterval(feedTimer);
+  if(feedTimer)clearTimeout(feedTimer);
+  closeLiveStream();
   if(settings.feedUrl){pollFeed(true);startFeedPolling();} else pollFeed(true);
 }
 function refreshData(){pollFeed(true);}
@@ -599,6 +723,13 @@ function initEvents(){
   document.getElementById('jsonFile').addEventListener('change',e=>{if(e.target.files[0])importFile(e.target.files[0]);e.target.value='';});
   document.getElementById('downloadExample').addEventListener('click',downloadExample);
   document.getElementById('refreshBtn').addEventListener('click',refreshData);
+  const mapSuggestions=document.getElementById('mapRegionSuggestions');
+  if(mapSuggestions){REGIONS.forEach(region=>{const option=document.createElement('option');option.value=region.name;mapSuggestions.append(option);});}
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.map-panel.map-expanded'))toggleMapExpanded();});
+  document.getElementById('mapGoToRegion').addEventListener('click',focusMapRegion);
+  document.getElementById('mapRegionSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();focusMapRegion();}});
+  document.getElementById('mapExpandBtn').addEventListener('click',toggleMapExpanded);
+  document.getElementById('mapHomeBtn').addEventListener('click',()=>{if(map){const bounds=window.L.latLngBounds(REGIONS.map(region=>[region.lat,region.lng]));if(bounds.isValid())map.fitBounds(bounds,{padding:[24,24],maxZoom:5});}});
   document.getElementById('notifyBtn').addEventListener('click',requestNotifications);
   document.getElementById('permissionBtn').addEventListener('click',requestNotifications);
   document.getElementById('eventSearch').addEventListener('input',renderAllEvents);
@@ -746,14 +877,81 @@ function init(){
   initEvents();updatePermissionState();syncNativeSubscriptions();registerPWA();updateConnectionStatus(settings.feedUrl?'checking':'disconnected');renderAll();
   if(settings.feedUrl){pollFeed(false);startFeedPolling();}
 }
-function startFeedPolling(){
-  if(feedTimer)clearInterval(feedTimer);
-  if(!settings.feedUrl || document.hidden)return;
-  feedTimer=setInterval(()=>{if(!document.hidden)pollFeed(false);},60000);
+function closeLiveStream() {
+  if (streamConnection) {
+    try { streamConnection.close(); } catch (_) {}
+    streamConnection = null;
+  }
+  streamAvailable = false;
+  updateMapSourceMeta();
 }
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){if(feedTimer)clearInterval(feedTimer);feedTimer=null;}
-  else if(settings.feedUrl){pollFeed(false);startFeedPolling();}
-});
 
+function scheduleNextFeedPoll() {
+  if (feedTimer) clearTimeout(feedTimer);
+  feedTimer = null;
+  if (!settings.feedUrl || document.hidden) return;
+  // The upstream snapshot is cached for about one minute; an open event stream lets
+  // the app reduce background requests without losing change notifications.
+  const delay = streamAvailable ? 5 * 60 * 1000 : 60 * 1000;
+  feedTimer = setTimeout(async () => {
+    await pollFeed(false);
+    scheduleNextFeedPoll();
+  }, delay);
+}
+
+function startFeedPolling() {
+  if (feedTimer) clearTimeout(feedTimer);
+  feedTimer = null;
+  closeLiveStream();
+  if (!settings.feedUrl || document.hidden) return;
+
+  const canStream = settings.feedUrl === DEFAULT_FEED_URL &&
+    favorites.length > 0 &&
+    typeof window.EventSource !== 'undefined';
+
+  if (canStream) {
+    const selectedCodes = [...new Set(favorites.map(name => REGION_CODE_BY_NAME[name]).filter(Boolean))];
+    if (selectedCodes.length) {
+      const streamUrl = new URL('https://api.errata.page/v1/stream');
+      streamUrl.searchParams.set('region', selectedCodes.join(','));
+      try {
+        streamConnection = new EventSource(streamUrl.href);
+        streamConnection.onopen = () => {
+          streamAvailable = true;
+          updateMapSourceMeta();
+          pollFeed(false);
+          scheduleNextFeedPoll();
+        };
+        streamConnection.addEventListener('state', () => {
+          pollFeed(false);
+        });
+        streamConnection.addEventListener('change', () => {
+          // Fetch the normal, validated snapshot after a state-change event.
+          pollFeed(false);
+        });
+        streamConnection.onerror = () => {
+          streamAvailable = false;
+          updateMapSourceMeta();
+          scheduleNextFeedPoll();
+        };
+      } catch (_) {
+        streamConnection = null;
+        streamAvailable = false;
+      }
+    }
+  }
+  scheduleNextFeedPoll();
+  updateMapSourceMeta();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (feedTimer) clearTimeout(feedTimer);
+    feedTimer = null;
+    closeLiveStream();
+  } else if (settings.feedUrl) {
+    pollFeed(false);
+    startFeedPolling();
+  }
+});
 document.addEventListener('DOMContentLoaded',init);
