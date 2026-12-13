@@ -1,11 +1,12 @@
 'use strict';
-const CACHE_NAME = 'skywatch-shell-v1';
+const CACHE_NAME = 'skywatch-shell-v2';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './manifest.webmanifest',
+  './privacy.html',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/icon-192.svg',
@@ -43,11 +44,13 @@ self.addEventListener('fetch', event => {
         const response = await fetch(request);
         if (response && response.ok) {
           const cache = await caches.open(CACHE_NAME);
-          cache.put('./index.html', response.clone());
+          await cache.put(request, response.clone());
         }
         return response;
       } catch (_) {
-        return (await caches.match(new URL('./index.html', self.registration.scope).href)) || new Response('SkyWatch недоступен офлайн.', {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+        const cachedPage = await caches.match(request);
+        const cachedHome = await caches.match(new URL('./index.html', self.registration.scope).href);
+        return cachedPage || cachedHome || new Response('SkyWatch недоступен офлайн.', {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
       }
     })());
     return;
