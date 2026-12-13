@@ -10,6 +10,7 @@ on:
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/java/com/skywatch/app/**"
       - "android/app/src/main/res/drawable/ic_skywatch_tile.xml"
+      - "android/app/src/main/res/drawable/ic_skywatch_tile.xml"
       - ".github/workflows/validate-web.yml"
       - ".github/workflows/build-android-apk.yml"
       - ".github/workflows/release-build-assets.yml"
@@ -139,6 +140,48 @@ jobs:
           app = android_manifest.find("application")
           if app is None:
               raise SystemExit("Android application node is missing")
+          permissions = {item.get(android_ns + "name") for item in android_manifest.findall("uses-permission")}
+          if "android.permission.ACCESS_COARSE_LOCATION" not in permissions or "android.permission.ACCESS_FINE_LOCATION" not in permissions:
+              raise SystemExit("Foreground location permissions for one-time shelter compass are missing")
+          if "android.permission.ACCESS_BACKGROUND_LOCATION" in permissions:
+              raise SystemExit("Background location must not be requested")
+          tile = app.find("service")
+          if tile is None or tile.get(android_ns + "name") != ".MonitoringTileService":
+              raise SystemExit("Android Quick Settings tile service is missing")
+          if tile.get(android_ns + "permission") != "android.permission.BIND_QUICK_SETTINGS_TILE":
+              raise SystemExit("Quick Settings tile binding permission is incorrect")
+          actions = [item.get(android_ns + "name") for item in tile.findall("./intent-filter/action")]
+          if "android.service.quicksettings.action.QS_TILE" not in actions:
+              raise SystemExit("Quick Settings tile action is missing")
+          if not Path("android/app/src/main/java/com/skywatch/app/MonitoringTileService.kt").is_file():
+              raise SystemExit("MonitoringTileService.kt is missing")
+          if not Path("android/app/src/main/res/drawable/ic_skywatch_tile.xml").is_file():
+              raise SystemExit("Quick Settings tile icon is missing")
+          main_activity = Path("android/app/src/main/java/com/skywatch/app/MainActivity.kt").read_text(encoding="utf-8")
+          if "setGeolocationEnabled(true)" not in main_activity or "onGeolocationPermissionsShowPrompt" not in main_activity:
+              raise SystemExit("Android WebView one-time geolocation permission handling is missing")
+
+          for html_id in ("voiceEnabled", "keepAwake", "voiceState", "wakeLockState",
+                          "shelterCompassBtn", "shelterCompassStatus", "shelterCompassResult",
+                          "shelterCompassArrow", "shelterCompassName", "shelterCompassDetail"):
+              if html_id not in page.ids:
+                  raise SystemExit(f"Missing optional UX control: {html_id}")
+          if "favorite-star" not in js or "navigator.wakeLock.request" not in js or "speechSynthesis.speak" not in js:
+              raise SystemExit("Star favourites, voice alerts or Wake Lock functions are missing")
+          if "navigator.geolocation.getCurrentPosition" not in js or "distanceAndBearing" not in js:
+              raise SystemExit("Local one-time shelter compass functions are missing")
+          if "api/alerts" in js and "navigator.geolocation" in js:
+              if "latitude" in js[js.find("async function pollFeed"):js.find("function configureFeed")]:
+                  raise SystemExit("User GPS must never be added to feed API requests")
+
+          release_workflow = Path(".github/workflows/release-build-assets.yml").read_text(encoding="utf-8")
+          if "release:" not in release_workflow or "softprops/action-gh-release" not in release_workflow:
+              raise SystemExit("Automatic release asset workflow is missing")
+          if "ANDROID_KEYSTORE_BASE64" not in release_workflow or "ANDROID_KEYSTORE_BASE64" not in Path(".github/workflows/build-android-apk.yml").read_text(encoding="utf-8"):
+              raise SystemExit("Optional secure release signing is missing")
+
+          print(f"OK: {len(page.ids)} unique IDs, {len(required)} JS bindings, {len(page.local)} local assets, Android Quick Settings tile, foreground-only location, v1.2.0 metadata and docs/website mirrors.")
+
           tile = app.find("service")
           if tile is None or tile.get(android_ns + "name") != ".MonitoringTileService":
               raise SystemExit("Android Quick Settings tile service is missing")
