@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import java.util.concurrent.TimeUnit
 
@@ -30,6 +31,9 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
         val monitored = runCatching { JSONArray(prefs.getString(KEY_REGIONS, "[]") ?: "[]") }.getOrNull()
             ?: return Result.failure()
         if (monitored.length() == 0) return Result.success()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return Result.success()
 
         var connection: HttpURLConnection? = null
         return try {
@@ -144,7 +148,7 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
         val text = value?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return 0L
         text.toLongOrNull()?.let { return if (it < 1_000_000_000_000L) it * 1000L else it }
-        return try { Instant.parse(text).toEpochMilli() } catch (_: DateTimeParseException) { 0L }
+        return try { Instant.parse(text).toEpochMilli() } catch (_: DateTimeParseException) { try { OffsetDateTime.parse(text).toInstant().toEpochMilli() } catch (_: DateTimeParseException) { 0L } }
     }
 
     companion object {
