@@ -20,6 +20,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import kotlin.random.Random
 
@@ -67,6 +70,19 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(NativeNotifications(this), "SkyWatchNative")
         setContentView(webView)
+        if (Build.VERSION.SDK_INT >= 35) {
+            // Android 15+ enforces edge-to-edge for apps targeting API 35+.
+            // Keep the WebView content clear of status/navigation bars and display cutouts.
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+                val safeInsets = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                view.setPadding(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom)
+                insets
+            }
+            ViewCompat.requestApplyInsets(webView)
+        }
         webView.loadUrl("https://appassets.androidplatform.net/assets/site/index.html")
     }
 
