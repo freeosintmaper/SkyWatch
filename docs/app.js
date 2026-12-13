@@ -480,10 +480,12 @@ function normalizeAlertSnapshot(data) {
   Object.entries(active).forEach(([code, item]) => {
     const region = REGION_NAMES_BY_CODE[code];
     if (!region || !item || typeof item !== 'object') return;
-    const uav = item.uav === true;
-    const missile = item.missile === true;
-    const air = item.aviation === true || item.air_raid === true;
-    const type = uav && missile ? 'both' : missile ? 'missile' : uav ? 'uav' : air ? 'air' : 'info';
+    const truth = value => value === true || value === 1 || value === '1' || value === 'true';
+    const uav = truth(item.uav);
+    const missile = truth(item.missile);
+    const air = truth(item.aviation) || truth(item.air_raid);
+    if (!uav && !missile && !air) return;
+    const type = uav && missile ? 'both' : missile ? 'missile' : uav ? 'uav' : 'air';
     const source = item.source === 'official'
       ? 'Официальный региональный канал (по данным агрегатора)'
       : 'Публичный ретранслятор (по данным агрегатора)';
@@ -527,22 +529,21 @@ async function pollFeed(showToast=false) {
     const response=await fetch(url.href,{method:'GET',cache:'no-store',headers:{'Accept':'application/json'}});
     if(!response.ok)throw new Error(`HTTP ${response.status}`);
     const parsed=await response.json();
-    const incoming = parsed && parsed.active && typeof parsed.active === 'object'
+    const isAggregator = parsed && parsed.active && typeof parsed.active === 'object';
+    const incoming = isAggregator
       ? normalizeAlertSnapshot(parsed)
       : validateImport(parsed).map(e=>({...e,origin:'feed'}));
-    const fresh=incoming.filter(e=>!previousEventIds.has(e.id));
-    events=[...events.filter(e=>e.origin!=='feed'),...incoming].sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt)).slice(0,5000);
-    settings.feedLastSuccess=new Date().toISOString();
-    settings.liveUpdatedAt=parsed.updated || settings.liveUpdatedAt || null;
-    saveAll();
-    notifyForNewEvents(fresh);
-    previousEventIds=new Set(events.map(e=>e.id));
-    const parsedUpdated = parsed.updated ? toDate(parsed.updated).getTime() : NaN;
+    const parsedUpdated = parsed && parsed.updated ? toDate(parsed.updated).getTime() : NaN;
     const updatedAge = Date.now() - parsedUpdated;
-    const feedFresh = Number.isFinite(parsedUpdated) && updatedAge >= -5 * 60 * 1000 && updatedAge <= 5 * 60 * 1000;
-    if (!feedFresh && parsed.active) {
-      events = events.map(e => e.origin === 'feed' ? {...e, stale:true} : e);
-    }
+    const feedFresh = !isAggregator || (Number.isFinite(parsedUpdated) && updatedAge >= -5 * 60 * 1000 && updatedAge <= 5 * 60 * 1000);
+    const safeIncoming = feedFresh ? incoming : incoming.map(e=>({...e,stale:true}));
+    const fresh=safeIncoming.filter(e=>!previousEventIds.has(e.id));
+    events=[...events.filter(e=>e.origin!=='feed'),...safeIncoming].sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt)).slice(0,5000);
+    settings.feedLastSuccess=new Date().toISOString();
+    settings.liveUpdatedAt=parsed && parsed.updated ? parsed.updated : settings.liveUpdatedAt || null;
+    saveAll();
+    if (feedFresh) notifyForNewEvents(fresh);
+    previousEventIds=new Set(events.map(e=>e.id));
     updateConnectionStatus(!feedFresh ? 'error' : (incoming.length ? 'connected' : 'empty'), !feedFresh ? 'Нет подтверждения свежести агрегатора. Текущий статус неизвестен; проверьте официальные каналы.' : '');
     renderAll();
     if(showToast)toast(`JSON-лента обновлена. Получено сообщений: ${incoming.length}`);
