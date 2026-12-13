@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
+import android.webkit.GeolocationPermissions
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -30,6 +31,9 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val channelId = SkyWatchApplication.CHANNEL_ID
     private val requestCode = 4107
+    private val locationRequestCode = 4108
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingGeoOrigin: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,13 +49,36 @@ class MainActivity : Activity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
+        webView.settings.setGeolocationEnabled(true)
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
         webView.settings.setSupportMultipleWindows(false)
         webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         webView.settings.userAgentString = "${webView.settings.userAgentString} SkyWatch/1.2.0 (+https://github.com/freeosintmaper/SkyWatch)"
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String,
+                callback: GeolocationPermissions.Callback
+            ) {
+                val host = runCatching { Uri.parse(origin).host }.getOrNull()
+                if (host != "appassets.androidplatform.net") {
+                    callback.invoke(origin, false, false)
+                    return
+                }
+                if (hasLocationPermission()) {
+                    callback.invoke(origin, true, false)
+                    return
+                }
+                pendingGeoOrigin = origin
+                pendingGeoCallback = callback
+                ActivityCompat.requestPermissions(
+                    this@MainActivity,
+                    arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION),
+                    locationRequestCode
+                )
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest) =
                 assetLoader.shouldInterceptRequest(request.url)
@@ -94,6 +121,10 @@ class MainActivity : Activity() {
     fun hasNotificationPermission(): Boolean =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    private fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestCode)
@@ -126,7 +157,24 @@ class MainActivity : Activity() {
         if (requestCode == this.requestCode) {
             if (hasNotificationPermission()) AlertCheckWorker.runNow(this)
             webView.post { webView.evaluateJavascript("if(typeof updatePermissionState==='function')updatePermissionState()", null) }
+        } else if (requestCode == locationRequestCode) {
+            val origin = pendingGeoOrigin
+            val callback = pendingGeoCallback
+            pendingGeoOrigin = null
+            pendingGeoCallback = null
+            if (origin != null && callback != null) {
+                callback.invoke(origin, hasLocationPermission(), false)
+            }
         }
+    }
+
+    override fun onDestroy() {
+        pendingGeoCallback?.let { callback ->
+            pendingGeoOrigin?.let { origin -> callback.invoke(origin, false, false) }
+        }
+        pendingGeoCallback = null
+        pendingGeoOrigin = null
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Android API; retained for backward compatibility")
