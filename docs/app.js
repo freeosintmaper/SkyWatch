@@ -77,7 +77,7 @@ function eventTypeLabel(type) { return ({uav:'Опасность БПЛА', miss
 function trustLabel(trust) { return trust === 'official' ? 'КАНАЛ ВЛАСТЕЙ · ПО ДАННЫМ АГРЕГАТОРА' : 'РЕТРАНСЛЯТОР / НЕЗАВИСИМЫЙ АГРЕГАТОР'; }
 const LIVE_STATUS_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 function toDate(value) {
-  if (typeof value === 'number' || (typeof value === 'string' && /^\\d{10,13}$/.test(value.trim()))) {
+  if (typeof value === 'number' || (typeof value === 'string' && /^\d{10,13}$/.test(value.trim()))) {
     const n = Number(value);
     return new Date(n < 1e12 ? n * 1000 : n);
   }
@@ -139,7 +139,7 @@ function normalizeEvent(raw, index = 0) {
     id: stableEventId(raw, [region, source, type, status, date.toISOString(), text]),
     region, source, text, type, status, trust,
     publishedAt: date.toISOString(),
-    updatedAt: new Date(raw.updatedAt || raw.updated_at || date).toISOString(),
+    updatedAt: toDate(raw.updatedAt || raw.updated_at || date).toISOString(),
     url: safeUrl(raw.url || raw.link || ''),
     stale: raw.stale === true,
     origin: raw.origin === 'feed' ? 'feed' : 'manual'
