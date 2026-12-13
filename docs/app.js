@@ -493,13 +493,24 @@ function normalizeAlertSnapshot(data) {
     const air = truth(item.aviation) || truth(item.air_raid);
     if (!uav && !missile && !air) return;
     const type = uav && missile ? 'both' : missile ? 'missile' : uav ? 'uav' : 'air';
+    const officialInfo = data.official_sources && typeof data.official_sources === 'object'
+      ? data.official_sources[code] : null;
+    const relayNames = Array.isArray(item.by)
+      ? item.by.slice(0, 5).map(name => safeText(name, 48)).filter(Boolean).join(', ')
+      : '';
     const source = item.source === 'official'
-      ? 'Официальный региональный канал (по данным агрегатора)'
-      : 'Публичный ретранслятор (по данным агрегатора)';
+      ? `Официальный региональный канал${officialInfo && officialInfo.channel ? ': ' + safeText(officialInfo.channel, 80) : ''} (по данным агрегатора)`
+      : `Ретранслятор${relayNames ? ': ' + relayNames : ''} (по данным агрегатора)`;
+    const officialNote = officialInfo && officialInfo.status === 'silent'
+      ? 'Официальный канал не публиковал сообщение о режиме более 24 часов; текущий статус определяют ретрансляторы.'
+      : officialInfo && officialInfo.status === 'unreachable'
+        ? 'Официальный канал недоступен агрегатору; статус передан ретрансляторами.'
+        : '';
     const details = [
       uav ? 'Объявлена опасность БПЛА' : '',
       missile ? 'Объявлена ракетная опасность' : '',
       air ? 'Объявлена авиационная опасность' : '',
+      officialNote,
       item.stale === true ? 'Агрегатор помечает данные как устаревшие; перепроверьте статус официально.' : ''
     ].filter(Boolean).join('. ');
     const publishedAt = item.last || item.since || updatedAt;
