@@ -15,7 +15,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await Promise.all(SHELL.map(async path => {
-      try { await cache.add(new Request(path, {cache:'reload'})); } catch (_) {}
+      try { await cache.add(new Request(new URL(path, self.registration.scope), {cache:'reload'})); } catch (_) {}
     }));
     await self.skipWaiting();
   })());
@@ -47,7 +47,7 @@ self.addEventListener('fetch', event => {
         }
         return response;
       } catch (_) {
-        return (await caches.match('./index.html')) || new Response('SkyWatch недоступен офлайн.', {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+        return (await caches.match(new URL('./index.html', self.registration.scope).href)) || new Response('SkyWatch недоступен офлайн.', {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
       }
     })());
     return;
