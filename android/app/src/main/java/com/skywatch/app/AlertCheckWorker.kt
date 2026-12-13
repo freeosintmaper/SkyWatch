@@ -67,7 +67,10 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
                     val missile = truthy(item.opt("missile"))
                     val aviation = truthy(item.opt("aviation")) || truthy(item.opt("air_raid"))
                     val stale = truthy(item.opt("stale"))
-                    if (!stale && (uav || missile || aviation)) {
+                    val eventTime = parseTime(item.opt("last") ?: item.opt("since") ?: payload.opt("updated"))
+                    val eventAge = if (eventTime > 0L) System.currentTimeMillis() - eventTime else Long.MAX_VALUE
+                    val itemFresh = eventAge >= -5 * 60_000L && eventAge <= 6 * 60 * 60_000L
+                    if (!stale && itemFresh && (uav || missile || aviation)) {
                         val state = listOf(
                             if (uav) "uav" else "",
                             if (missile) "missile" else "",
@@ -91,16 +94,21 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
                         next.put(code, state)
                     }
                 } else if (cleared.has(code)) {
-                    val oldState = previous.optString(code, "")
-                    if (oldState.isNotBlank() && oldState != "clear") {
-                        val regionName = REGION_NAMES[code] ?: code
-                        postNotification(
-                            (code + "-clear").hashCode(),
-                            "SkyWatch · $regionName",
-                            "Агрегатор передал сообщение об отбое. Проверьте официальный канал региона."
-                        )
+                    val clearTime = parseTime(cleared.opt(code))
+                    val clearAge = if (clearTime > 0L) System.currentTimeMillis() - clearTime else Long.MAX_VALUE
+                    val clearFresh = clearAge >= -5 * 60_000L && clearAge <= 6 * 60 * 60_000L
+                    if (clearFresh) {
+                        val oldState = previous.optString(code, "")
+                        if (oldState.isNotBlank() && oldState != "clear") {
+                            val regionName = REGION_NAMES[code] ?: code
+                            postNotification(
+                                (code + "-clear").hashCode(),
+                                "SkyWatch · $regionName",
+                                "Агрегатор передал сообщение об отбое. Проверьте официальный канал региона."
+                            )
+                        }
+                        next.put(code, "clear")
                     }
-                    next.put(code, "clear")
                 }
                 // No active item and no explicit clear: keep the previous state.
                 // Absence of data is not an all-clear.
