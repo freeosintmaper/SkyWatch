@@ -46,6 +46,8 @@ let map = null;
 let regionMarkersLayer = null;
 const regionMarkerIndex = new Map();
 let currentFeedFilter = 'all';
+let eventVisibleCount = 100;
+let historyVisibleCount = 100;
 let previousEventIds = new Set(events.map(e => e.id));
 let feedTimer = null;
 let feedPolling = false;
@@ -204,7 +206,8 @@ function renderRecentFeed() {
   }
   list.forEach(e => host.append(eventCard(e)));
 }
-function renderAllEvents() {
+function renderAllEvents(loadMore = false) {
+  if (!loadMore) eventVisibleCount = 100;
   const host = document.getElementById('allEvents');
   host.replaceChildren();
   const query = document.getElementById('eventSearch').value.trim().toLocaleLowerCase('ru');
@@ -217,12 +220,13 @@ function renderAllEvents() {
     empty.append(createEl('div','empty-symbol','≋'), createEl('strong','',events.length ? 'Ничего не найдено' : 'Нет импортированных событий'), createEl('p','',events.length ? 'Попробуйте изменить фильтры.' : 'Добавьте JSON с сообщениями из официальных или проверяемых публичных источников.'));
     host.append(empty); return;
   }
-  list.forEach(e => {
+  list.slice(0,eventVisibleCount).forEach(e => {
     const row = createEl('article','event-table-row');
     const main = createEl('div'); main.append(createEl('div','table-event-title',`${eventTypeLabel(e.type)} · ${e.region}`), createEl('div','table-event-sub',e.text));
     row.append(main, createEl('div','table-source',e.source), createEl('time','table-time',fmtDate(e.publishedAt)), createEl('div',`trust-pill ${e.trust}`,trustLabel(e.trust)));
     host.append(row);
   });
+  if(list.length>eventVisibleCount){const more=createEl('button','outline-btn events-more',`Показать ещё (${list.length-eventVisibleCount})`);more.type='button';more.addEventListener('click',()=>{eventVisibleCount+=100;renderAllEvents(true);});host.append(more);}
 }
 function renderRegionGrid() {
   const host = document.getElementById('regionGrid'); host.replaceChildren();
@@ -274,7 +278,9 @@ function renderHistory() {
   const active=events.filter(e=>e.status==='active'&&isEventFresh(e)).length;const official=events.filter(e=>e.trust==='official').length;
   const summary=document.getElementById('historySummary');summary.replaceChildren();
   [[events.length,'СОБЫТИЙ В ЖУРНАЛЕ'],[official,'С ОТМЕТКОЙ ОФИЦИАЛЬНОСТИ'],[active,'СВЕЖИХ АКТИВНЫХ СТАТУСОВ']].forEach(([num,label])=>{const box=createEl('div','history-stat');box.append(createEl('span','',label),createEl('strong','',num));summary.append(box);});
-  [...events].sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt)).forEach(e=>{const row=createEl('div','history-entry');const left=createEl('div');left.append(createEl('strong','',`${e.region} — ${eventTypeLabel(e.type)}`),createEl('small','',`${e.source} · ${trustLabel(e.trust)} · ${statusLabel(e.status, e)}`));row.append(left,createEl('time','',fmtDate(e.publishedAt)));host.append(row);});
+  const sortedEvents=[...events].sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt));
+  sortedEvents.slice(0,historyVisibleCount).forEach(e=>{const row=createEl('div','history-entry');const left=createEl('div');left.append(createEl('strong','',`${e.region} — ${eventTypeLabel(e.type)}`),createEl('small','',`${e.source} · ${trustLabel(e.trust)} · ${statusLabel(e.status, e)}`));row.append(left,createEl('time','',fmtDate(e.publishedAt)));host.append(row);});
+  if(sortedEvents.length>historyVisibleCount){const more=createEl('button','outline-btn history-more',`Показать ещё (${sortedEvents.length-historyVisibleCount})`);more.type='button';more.addEventListener('click',()=>{historyVisibleCount+=100;renderHistory();});host.append(more);}
   if(!events.length)host.append(createEl('div','empty-state','История пока пуста'));
 }
 function toggleFavorite(name) {
@@ -296,6 +302,7 @@ function renderMap() {
   }
 
   if (!map) {
+    mapHost.replaceChildren();
     map = window.L.map(mapHost, {
       zoomControl: true,
       scrollWheelZoom: false,
@@ -387,14 +394,19 @@ function updateMapSourceMeta() {
     } else {
       const time = toDate(sourceSummary.updatedAt).getTime();
       const age = Date.now() - time;
-      const fresh = Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= 5 * 60 * 1000;
+      const fresh = feedState !== 'error' && Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= 5 * 60 * 1000;
       freshness.textContent = (fresh ? 'Данные обновлены: ' : 'Нет свежего обновления: ') + fmtDate(sourceSummary.updatedAt);
     }
   }
   if (channels) {
-    channels.textContent = 'По данным агрегатора: ' + sourceSummary.relayCount + ' ретрансляторов · ' +
+    const relayList = sourceSummary.relayNames.slice(0, 5).join(', ');
+    const officialList = sourceSummary.officialNames.slice(0, 5).join(', ');
+    channels.textContent = 'По данным одного агрегатора: ' + sourceSummary.relayCount + ' ретрансляторов · ' +
       sourceSummary.officialCount + ' официальных каналов в справочнике' +
-      (sourceSummary.officialCount ? ', из них сейчас определяют статус: ' + sourceSummary.officialDeciding : '');
+      (sourceSummary.officialCount ? ', из них сейчас определяют статус: ' + sourceSummary.officialDeciding : '') +
+      (relayList ? '. Ретрансляторы: ' + relayList : '') +
+      (officialList ? '. Официальные каналы: ' + officialList : '');
+    channels.title = channels.textContent;
   }
   if (stream) {
     stream.textContent = streamAvailable
@@ -562,7 +574,9 @@ function normalizeAlertSnapshot(data) {
       ? 'Официальный канал не публиковал сообщение о режиме более 24 часов; текущий статус определяют ретрансляторы.'
       : officialInfo && officialInfo.status === 'unreachable'
         ? 'Официальный канал недоступен агрегатору; статус передан ретрансляторами.'
-        : '';
+        : officialInfo && officialInfo.status === 'deciding'
+          ? 'Агрегатор сообщает, что официальный канал сейчас определяет региональный статус.'
+          : '';
     const details = [
       uav ? 'Объявлена опасность БПЛА' : '',
       missile ? 'Объявлена ракетная опасность' : '',
@@ -732,9 +746,9 @@ function initEvents(){
   document.getElementById('mapHomeBtn').addEventListener('click',()=>{if(map){const bounds=window.L.latLngBounds(REGIONS.map(region=>[region.lat,region.lng]));if(bounds.isValid())map.fitBounds(bounds,{padding:[24,24],maxZoom:5});}});
   document.getElementById('notifyBtn').addEventListener('click',requestNotifications);
   document.getElementById('permissionBtn').addEventListener('click',requestNotifications);
-  document.getElementById('eventSearch').addEventListener('input',renderAllEvents);
-  document.getElementById('eventTypeFilter').addEventListener('change',renderAllEvents);
-  document.getElementById('eventTrustFilter').addEventListener('change',renderAllEvents);
+  document.getElementById('eventSearch').addEventListener('input',()=>renderAllEvents(false));
+  document.getElementById('eventTypeFilter').addEventListener('change',()=>renderAllEvents(false));
+  document.getElementById('eventTrustFilter').addEventListener('change',()=>renderAllEvents(false));
   document.getElementById('regionSearch').addEventListener('input',renderRegionGrid);
   document.getElementById('regionSort').addEventListener('change',renderRegionGrid);
   document.getElementById('favoriteSearch').addEventListener('input',renderFavorites);
@@ -892,7 +906,7 @@ function scheduleNextFeedPoll() {
   if (!settings.feedUrl || document.hidden) return;
   // The upstream snapshot is cached for about one minute; an open event stream lets
   // the app reduce background requests without losing change notifications.
-  const delay = streamAvailable ? 5 * 60 * 1000 : 60 * 1000;
+  const delay = 60 * 1000;
   feedTimer = setTimeout(async () => {
     await pollFeed(false);
     scheduleNextFeedPoll();
@@ -906,7 +920,7 @@ function startFeedPolling() {
   if (!settings.feedUrl || document.hidden) return;
 
   const canStream = settings.feedUrl === DEFAULT_FEED_URL &&
-    favorites.length > 0 &&
+    settings.favoritesOnly && favorites.length > 0 &&
     typeof window.EventSource !== 'undefined';
 
   if (canStream) {
