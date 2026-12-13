@@ -426,3 +426,41 @@ body.map-expanded-open{overflow:hidden}
   .favorite-manager{grid-template-columns:1fr}
   .favorite-option-name{font-size:12px}
 }
+
+
+/* One-time local shelter bearing: GPS is opt-in and processed on-device. */
+.shelter-compass{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 18px;align-items:center;
+  padding:18px;margin:16px 0;border-radius:16px;
+  border:1px solid rgba(131,186,255,.2);
+  background:linear-gradient(145deg,rgba(24,46,69,.72),rgba(14,28,44,.94));
+}
+.shelter-compass h2{margin:0;font-size:16px;letter-spacing:-.3px}
+.shelter-compass p{margin:7px 0 0;color:#9eb1c6;font-size:11px;line-height:1.55}
+.shelter-compass-button{white-space:nowrap;min-height:44px}
+.shelter-compass-button:disabled{opacity:.42;cursor:not-allowed}
+.shelter-compass-status{grid-column:1/-1;min-height:18px;margin:0!important;color:#9fb4cb!important;font-size:11px!important}
+.shelter-compass-result{
+  grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:14px;
+  border-radius:14px;border:1px solid rgba(143,171,202,.16);background:rgba(7,17,30,.56);
+}
+.shelter-compass-result[hidden]{display:none}
+.shelter-compass-arrow{
+  width:72px;height:72px;flex:none;display:grid;place-items:center;
+  border-radius:50%;border:1px solid rgba(131,186,255,.25);
+  background:radial-gradient(circle,rgba(71,127,179,.2),rgba(10,25,42,.78));
+  color:#8fc5ff;font-size:48px;line-height:1;
+  transition:transform .18s ease;filter:drop-shadow(0 4px 12px rgba(49,118,180,.2));
+}
+.shelter-compass-details{display:grid;gap:5px;min-width:0}
+.shelter-compass-details strong{font-size:14px;color:#f1f6fc}
+.shelter-compass-details span{font-size:11px;color:#9eb2c8;line-height:1.55}
+.shelter-compass-footnote{grid-column:1/-1;font-size:10px!important;color:#8296ac!important;margin:0!important}
+@media(max-width:640px){
+  .shelter-compass{grid-template-columns:1fr;padding:14px}
+  .shelter-compass-button{width:100%}
+  .shelter-compass-result{gap:12px;padding:11px}
+  .shelter-compass-arrow{width:58px;height:58px;font-size:39px}
+  .shelter-compass-details strong{font-size:12px}
+  .shelter-compass-details span{font-size:10px}
+}
