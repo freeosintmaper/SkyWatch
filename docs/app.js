@@ -37,7 +37,7 @@ const REGION_NAMES_BY_CODE = {
 const REGION_CODE_BY_NAME = Object.fromEntries(Object.entries(REGION_NAMES_BY_CODE).map(([code, name]) => [name, code]));
 
 let events = loadJSON(STORAGE.events, []);
-let favorites = loadJSON(STORAGE.favorites, []);
+let favorites = loadJSON(STORAGE.favorites, []).filter(name => typeof name === 'string' && !!REGION_CODE_BY_NAME[name]);
 let shelters = loadJSON(STORAGE.shelters, []);
 const storedSettings = loadJSON(STORAGE.settings, null);
 let settings = Object.assign({ favoritesOnly: true, soundEnabled: false, feedUrl: DEFAULT_FEED_URL }, storedSettings || {});
