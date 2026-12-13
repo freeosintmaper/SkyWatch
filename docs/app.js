@@ -485,6 +485,8 @@ function importFile(file) {
         if(parsed.settings && typeof parsed.settings==='object'){
           settings.favoritesOnly=Boolean(parsed.settings.favoritesOnly);
           settings.soundEnabled=Boolean(parsed.settings.soundEnabled);
+          settings.voiceEnabled=Boolean(parsed.settings.voiceEnabled);
+          settings.keepAwake=Boolean(parsed.settings.keepAwake);
           if(typeof parsed.settings.feedUrl==='string'){
             try{const u=new URL(parsed.settings.feedUrl,location.href);settings.feedUrl=['https:','http:'].includes(u.protocol)&&!(location.protocol==='https:'&&u.protocol!=='https:')?parsed.settings.feedUrl:'';}catch(_){settings.feedUrl='';}
           }
@@ -493,6 +495,10 @@ function importFile(file) {
       saveAll();syncNativeSubscriptions();closeImport();renderAll();
       document.getElementById('favoritesOnly').checked=!!settings.favoritesOnly;
       document.getElementById('soundEnabled').checked=!!settings.soundEnabled;
+      document.getElementById('voiceEnabled').checked=!!settings.voiceEnabled;
+      document.getElementById('keepAwake').checked=!!settings.keepAwake;
+      updateVoiceState(settings.voiceEnabled?'Озвучивание включено':'Озвучивание выключено');
+      syncWakeLock();
       document.getElementById('feedUrlInput').value=settings.feedUrl||'';
       if(feedTimer)clearTimeout(feedTimer);feedTimer=null;closeLiveStream();if(settings.feedUrl){pollFeed(false);startFeedPolling();}
       toast(`Импортировано сообщений: ${incoming.length}`);notifyForNewEvents(incoming);
