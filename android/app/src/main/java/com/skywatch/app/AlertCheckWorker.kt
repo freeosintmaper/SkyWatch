@@ -144,6 +144,7 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
             Result.retry()
         } finally {
             connection?.disconnect()
+            SkyWatchWidgetProvider.updateAll(applicationContext)
         }
     }
 
