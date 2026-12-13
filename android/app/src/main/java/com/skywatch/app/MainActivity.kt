@@ -25,7 +25,7 @@ import kotlin.random.Random
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
-    private val channelId = "skywatch_alerts"
+    private val channelId = SkyWatchApplication.CHANNEL_ID
     private val requestCode = 4107
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,11 +71,7 @@ class MainActivity : Activity() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Предупреждения SkyWatch", NotificationManager.IMPORTANCE_HIGH)
-            channel.description = "Гражданские предупреждения из подключённых публичных источников"
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
+        SkyWatchApplication.createAlertChannel(this)
     }
 
     fun hasNotificationPermission(): Boolean =
@@ -123,5 +119,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun hasPermission(): Boolean = activity.hasNotificationPermission()
         @JavascriptInterface fun requestPermission() = activity.runOnUiThread { activity.requestNotificationPermission() }
         @JavascriptInterface fun showNotification(title: String, body: String) = activity.runOnUiThread { activity.postAlert(title, body) }
+        @JavascriptInterface fun setMonitoredRegions(json: String) {
+            AlertCheckWorker.saveRegions(activity.applicationContext, json)
+        }
     }
 }
