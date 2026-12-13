@@ -24,8 +24,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["../../docs/assets/icon-512.png"],
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "../../docs/assets/icon-512.png"
+    ],
     "category": "Utility",
     "shortDescription": "Гражданский интерфейс региональных предупреждений"
   }
