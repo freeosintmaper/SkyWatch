@@ -132,7 +132,11 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
                 // Absence of data is not an all-clear.
             }
 
-            prefs.edit().putString(KEY_STATES, next.toString()).apply()
+            prefs.edit()
+                .putString(KEY_STATES, next.toString())
+                .putLong(KEY_API_UPDATED_AT, updatedAt)
+                .apply()
+            SkyWatchWidgetProvider.updateAll(applicationContext)
             Result.success()
         } catch (_: SecurityException) {
             Result.success()
@@ -181,7 +185,8 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
         const val PREFS_NAME = "skywatch_alert_preferences"
         const val KEY_REGIONS = "monitored_regions"
         const val KEY_MONITORING_ENABLED = "monitoring_enabled"
-        private const val KEY_STATES = "last_alert_states"
+        const val KEY_STATES = "last_alert_states"
+        const val KEY_API_UPDATED_AT = "api_updated_at"
         private const val FEED_URL = "https://api.errata.page/api/alerts/?series=0"
 
         private val REGION_NAMES = mapOf(
@@ -224,6 +229,7 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
                 .getBoolean(KEY_MONITORING_ENABLED, true)
             if (array.length() == 0 || !enabled) {
                 workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
+                SkyWatchWidgetProvider.updateAll(context)
                 return
             }
             val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -231,6 +237,7 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
                 .setConstraints(constraints)
                 .build()
             workManager.enqueueUniquePeriodicWork(PERIODIC_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, periodic)
+            SkyWatchWidgetProvider.updateAll(context)
             runNow(context)
         }
 
@@ -255,6 +262,7 @@ class AlertCheckWorker(context: Context, params: WorkerParameters) : Worker(cont
             val saved = prefs.getString(KEY_REGIONS, "[]") ?: "[]"
             if (enabled) saveRegions(context, saved)
             else WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK_NAME)
+            SkyWatchWidgetProvider.updateAll(context)
         }
 
         fun ensureScheduled(context: Context) {
